@@ -44,11 +44,20 @@ pub fn invalid<T>(msg: &str) -> R<T> {
     Err(Fail(ApiError::Invalid(msg.to_string())))
 }
 
+static CLOCK_OFFSET: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Jump the server clock forward (simulation / load-test hook: lets tests let
+/// many game hours pass in seconds). Never goes backwards.
+pub fn advance_clock(secs: i64) {
+    CLOCK_OFFSET.fetch_add(secs.max(0), Ordering::Relaxed);
+}
+
 pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+        + CLOCK_OFFSET.load(Ordering::Relaxed)
 }
 
 pub struct Conn {

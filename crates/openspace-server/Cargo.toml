@@ -8,6 +8,8 @@ repository.workspace = true
 
 [features]
 default = ["sqlite"]
+# Load-test bot binary (`openspace-bots`).
+bots = ["dep:tokio-tungstenite"]
 sqlite = ["sqlx/sqlite"]
 postgres = ["sqlx/postgres"]
 
@@ -30,7 +32,13 @@ rand = "0.9"
 toml = "0.9"
 clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
+tokio-tungstenite = { version = "0.28", optional = true }
 
 [dev-dependencies]
 tokio-tungstenite = "0.28"
 tempfile = "3"
+
+[[bin]]
+name = "openspace-bots"
+path = "src/bin/openspace-bots.rs"
+required-features = ["bots"]

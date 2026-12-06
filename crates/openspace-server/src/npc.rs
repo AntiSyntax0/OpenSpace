@@ -571,6 +571,10 @@ fn median(levels: &[u32]) -> u32 {
 /// One director run: spawn or retire commanders per sector, then let a batch
 /// of them play. Expose it so tests (and admins) can run it on demand.
 pub async fn run_director(state: &Arc<AppState>, now: i64) -> R<DirectorReport> {
+    // Serialize director runs (background ticker vs. explicit calls) so they
+    // can never double-spawn or double-retire commanders.
+    static DIRECTOR_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = DIRECTOR_LOCK.lock().await;
     let cfg = &state.cfg.npc;
     let mut rep = DirectorReport::default();
     if !cfg.enabled {

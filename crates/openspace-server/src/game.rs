@@ -750,7 +750,7 @@ impl BaseRow {
     }
 
     fn attackable(&self, viewer: i64, viewer_level: u32, band: u32, now: i64) -> bool {
-        if self.hidden(now) {
+        if self.hidden(now) || self.locked_until > now {
             return false;
         }
         match self.kind {
@@ -758,7 +758,6 @@ impl BaseRow {
             _ => {
                 self.owner != viewer
                     && self.shield_until <= now
-                    && self.locked_until <= now
                     && self.level.abs_diff(viewer_level) <= band
             }
         }
