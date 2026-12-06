@@ -136,6 +136,8 @@ jobs:
           case "$v" in *-*) ;; *) tags="$tags,ghcr.io/$owner/openspace-server:latest" ;; esac
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           file: docker/Dockerfile
@@ -153,6 +155,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          # Only our own artifacts: docker/build-push-action also uploads a
+          # *.dockerbuild build record that download-artifact cannot extract.
+          pattern: '{dist-*,server-*}'
           path: artifacts
       - name: Collect
         run: |
