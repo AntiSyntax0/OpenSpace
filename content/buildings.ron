@@ -153,7 +153,7 @@
         core_required: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         max_count: [2, 3, 4, 5, 6, 7, 8, 8, 9, 10],
         base: (cost: (ferrite: 300, helium3: 100), build_secs: 60, hp: 800, xp: 8,
-               weapon: (damage: 45, cooldown_ticks: 10, range: 9000, hits: Ground)),
+               weapon: (damage: 32, cooldown_ticks: 11, range: 8500, hits: Ground)),
     ),
     (
         id: "flak_battery",

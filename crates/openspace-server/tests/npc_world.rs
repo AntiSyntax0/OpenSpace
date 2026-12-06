@@ -117,7 +117,7 @@ async fn start(npc: NpcConfig, events: EventsConfig) -> (RunningServer, tempfile
     let dir = tempfile::tempdir().unwrap();
     let cfg = ServerConfig {
         bind: "127.0.0.1:0".into(),
-        database_url: format!("sqlite://{}?mode=rwc", dir.path().join("t.db").display()),
+        database_url: openspace_server::db::sqlite_url(&dir.path().join("t.db")),
         time_scale_pct: 100,
         max_connections_per_ip: 0,
         initial_sectors: 1,

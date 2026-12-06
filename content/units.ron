@@ -6,8 +6,8 @@
         name: "Vanguard Trooper",
         description: "Cheap, versatile infantry. Can fire at both ground and air.",
         domain: Ground, class: Infantry, housing: 1, factory_required: 1, target_pref: Any, max_level: 6,
-        base: (hp: 140, speed: 110, train_cost: (ferrite: 30, helium3: 30), train_secs: 20,
-               weapon: (damage: 14, cooldown_ticks: 8, range: 1500, hits: Both),
+        base: (hp: 170, speed: 110, train_cost: (ferrite: 30, helium3: 30), train_secs: 20,
+               weapon: (damage: 18, cooldown_ticks: 8, range: 1500, hits: Both),
                research_cost: (ferrite: 2000, helium3: 2000), research_secs: 1800),
     ),
     (

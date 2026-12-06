@@ -146,10 +146,7 @@ pub fn spawn_embedded(data_dir: PathBuf) -> anyhow::Result<EmbeddedServer> {
     let config = ServerConfig {
         name: "Solo".into(),
         bind: "127.0.0.1:0".into(),
-        database_url: format!(
-            "sqlite://{}?mode=rwc",
-            db_path.to_string_lossy().replace('\\', "/")
-        ),
+        database_url: db::sqlite_url(&db_path),
         open_registration: true,
         max_connections_per_ip: 0,
         // Solo play: fill the sector quickly.

@@ -8,7 +8,7 @@
      buildings: [("railgun", 2, 2), ("ferrite_silo", 2, 1), ("helium_tank", 2, 1), ("helium_siphon", 2, 2)],
      loot: (ferrite: 2000, helium3: 2000), shards: 1, xp: 50, respawn_secs: 3600),
     (tier: 3, name: "Rogue Mining Rig", recommended_level: 6, core_level: 3, wall_level: 2,
-     buildings: [("railgun", 3, 3), ("flak_battery", 2, 1), ("ferrite_silo", 3, 2), ("helium_tank", 3, 2), ("ferrite_drill", 3, 2)],
+     buildings: [("railgun", 2, 3), ("flak_battery", 2, 1), ("ferrite_silo", 3, 2), ("helium_tank", 3, 2), ("ferrite_drill", 3, 2)],
      loot: (ferrite: 6000, helium3: 6000, plasma: 200), shards: 2, xp: 120, respawn_secs: 7200),
     (tier: 4, name: "Corsair Waystation", recommended_level: 10, core_level: 4, wall_level: 3,
      buildings: [("railgun", 4, 4), ("flak_battery", 3, 2), ("missile_silo", 1, 1), ("plasma_bank", 3, 1), ("ferrite_silo", 4, 2), ("helium_tank", 4, 2)],

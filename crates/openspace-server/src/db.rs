@@ -205,3 +205,31 @@ impl Db {
             .unwrap_or(0))
     }
 }
+
+/// Build a SQLite connection URL for a file path that works on every OS
+/// (Windows drive letters, spaces and other special characters included).
+pub fn sqlite_url(path: &std::path::Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let mut enc = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '/' | ':' | '.' | '-' | '_' | '~' => enc.push(ch),
+            _ => {
+                let mut buf = [0u8; 4];
+                for b in ch.encode_utf8(&mut buf).bytes() {
+                    enc.push_str(&format!("%{b:02X}"));
+                }
+            }
+        }
+    }
+    format!("sqlite:{enc}?mode=rwc")
+}
+
+#[cfg(test)]
+mod url_tests {
+    #[test]
+    fn sqlite_urls() {
+        let u = super::sqlite_url(std::path::Path::new("C:\\Users\\Jo Doe\\db.sqlite"));
+        assert_eq!(u, "sqlite:C:/Users/Jo%20Doe/db.sqlite?mode=rwc");
+    }
+}
