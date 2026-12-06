@@ -1,0 +1,23 @@
+// Global balance knobs. Timers are further scaled by the server's time_scale.
+(
+    starting_resources: (ferrite: 2500, helium3: 2500, plasma: 0),
+    starting_shards: 50,
+    loot_pct: 20,
+    core_protected_pct: 50,
+    shield_secs_by_stars: [0, 14400, 28800, 43200],
+    newbie_shield_secs: 259200,
+    battle_secs: 180,
+    secs_per_shard: 60,
+    daily_login_shards: 10,
+    xp_curve: [60, 160, 320, 560, 900, 1400, 2100, 3000, 4200, 5800, 7900, 10600, 14000, 18300, 23700,
+               30400, 38700, 48900, 61400, 76600, 95000, 117000, 144000, 176000, 215000, 262000, 318000,
+               385000, 465000, 560000, 675000, 810000, 970000, 1160000, 1390000, 1660000, 1980000, 2360000, 2810000],
+    pvp_level_band: 6,
+    level_up_shards: 5,
+    deploy_clearance: 3,
+    relocate_cost: (ferrite: 5000, helium3: 5000),
+    sector_slots: 64,
+    alliance_cost: (ferrite: 10000, helium3: 5000),
+    alliance_max_members: 30,
+    repair_secs: 1800,
+)

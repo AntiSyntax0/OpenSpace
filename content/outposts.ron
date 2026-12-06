@@ -1,0 +1,25 @@
+// NPC outposts (PvE). Generated layouts use these building lists.
+// Each entry: (building id, level, count).
+[
+    (tier: 1, name: "Scavenger Camp", recommended_level: 1, core_level: 1, wall_level: 0,
+     buildings: [("railgun", 1, 1), ("ferrite_silo", 1, 1), ("helium_tank", 1, 1), ("ferrite_drill", 1, 2)],
+     loot: (ferrite: 600, helium3: 600), shards: 0, xp: 20, respawn_secs: 1800),
+    (tier: 2, name: "Smuggler Den", recommended_level: 3, core_level: 2, wall_level: 1,
+     buildings: [("railgun", 2, 2), ("ferrite_silo", 2, 1), ("helium_tank", 2, 1), ("helium_siphon", 2, 2)],
+     loot: (ferrite: 2000, helium3: 2000), shards: 1, xp: 50, respawn_secs: 3600),
+    (tier: 3, name: "Rogue Mining Rig", recommended_level: 6, core_level: 3, wall_level: 2,
+     buildings: [("railgun", 3, 3), ("flak_battery", 2, 1), ("ferrite_silo", 3, 2), ("helium_tank", 3, 2), ("ferrite_drill", 3, 2)],
+     loot: (ferrite: 6000, helium3: 6000, plasma: 200), shards: 2, xp: 120, respawn_secs: 7200),
+    (tier: 4, name: "Corsair Waystation", recommended_level: 10, core_level: 4, wall_level: 3,
+     buildings: [("railgun", 4, 4), ("flak_battery", 3, 2), ("missile_silo", 1, 1), ("plasma_bank", 3, 1), ("ferrite_silo", 4, 2), ("helium_tank", 4, 2)],
+     loot: (ferrite: 15000, helium3: 15000, plasma: 800), shards: 3, xp: 300, respawn_secs: 14400),
+    (tier: 5, name: "Hegemony Listening Post", recommended_level: 15, core_level: 5, wall_level: 4,
+     buildings: [("railgun", 5, 5), ("flak_battery", 4, 2), ("missile_silo", 3, 2), ("tesla_coil", 1, 1), ("shield_pylon", 2, 1), ("ferrite_silo", 5, 2), ("helium_tank", 5, 2), ("plasma_bank", 4, 1)],
+     loot: (ferrite: 40000, helium3: 40000, plasma: 2500), shards: 5, xp: 700, respawn_secs: 21600),
+    (tier: 6, name: "Hegemony Fortress", recommended_level: 22, core_level: 7, wall_level: 6,
+     buildings: [("railgun", 7, 6), ("flak_battery", 6, 3), ("missile_silo", 5, 3), ("tesla_coil", 3, 2), ("shield_pylon", 4, 2), ("ferrite_silo", 7, 3), ("helium_tank", 7, 3), ("plasma_bank", 6, 2)],
+     loot: (ferrite: 120000, helium3: 120000, plasma: 8000), shards: 10, xp: 1800, respawn_secs: 43200),
+    (tier: 7, name: "Void Dreadnought Dock", recommended_level: 30, core_level: 9, wall_level: 8,
+     buildings: [("railgun", 9, 8), ("flak_battery", 8, 4), ("missile_silo", 8, 4), ("tesla_coil", 6, 3), ("shield_pylon", 6, 3), ("ferrite_silo", 9, 4), ("helium_tank", 9, 4), ("plasma_bank", 8, 3)],
+     loot: (ferrite: 400000, helium3: 400000, plasma: 25000), shards: 20, xp: 5000, respawn_secs: 86400),
+]

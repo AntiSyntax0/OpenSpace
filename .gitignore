@@ -1,0 +1,9 @@
+/target
+/target-*
+/.cargo-slots
+*.db
+*.db-shm
+*.db-wal
+/dist
+.DS_Store
+/server-data

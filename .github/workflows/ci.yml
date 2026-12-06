@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  # Core crates + server on every target OS. Also records the golden battle
+  # hash so we can prove the simulation is identical across platforms.
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets
+      - run: cargo test
+      - name: Record golden battle hash
+        shell: bash
+        run: |
+          cargo test -q -p openspace-sim cross_platform_golden -- --nocapture | grep "golden hash" | tee golden-${{ matrix.os }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golden-${{ matrix.os }}
+          path: golden-${{ matrix.os }}.txt
+
+  determinism:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: golden-*
+          merge-multiple: true
+      - name: Compare hashes across OSes
+        run: |
+          cat golden-*.txt
+          n=$(cat golden-*.txt | sort -u | wc -l)
+          if [ "$n" -ne 1 ]; then echo "::error::battle simulation differs between platforms"; exit 1; fi
+
+  client:
+    name: client (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p openspace-client --all-targets
+      - run: cargo test -p openspace-client
