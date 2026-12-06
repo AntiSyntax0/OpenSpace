@@ -97,10 +97,15 @@ pub fn camera_controls(
     cam.clamp_to_base(BASE_SIZE as f32);
 }
 
-fn footprint_hit(
+/// Pick the building under screen point `p`. A building occupies its iso
+/// footprint extruded upwards by its sprite height, so clicking the tall part
+/// of a sprite selects it, not whatever stands behind it. The nearest
+/// building wins (same order as drawing).
+pub fn pick_building(
+    view: &View,
     content: &openspace_data::Content,
     layout: &BaseLayout,
-    t: (f32, f32),
+    p: egui::Pos2,
 ) -> Option<u32> {
     let mut best: Option<(f32, u32)> = None;
     for b in &layout.buildings {
@@ -108,8 +113,34 @@ fn footprint_hit(
             continue;
         };
         let s = d.size as f32;
-        if t.0 >= b.x as f32 && t.0 < b.x as f32 + s && t.1 >= b.y as f32 && t.1 < b.y as f32 + s {
-            let depth = b.x as f32 + b.y as f32;
+        // sprite height above the footprint diamond, in screen px
+        let head = view
+            .tex
+            .get(&crate::sprites::building_key(&d.id, Tint::Player))
+            .map(|t| (t.size.y - 32.0 * s).max(0.0))
+            .unwrap_or(0.0)
+            * 0.8;
+        let mut hit = false;
+        let steps = (head * view.cam.zoom / 6.0).ceil() as i32;
+        for k in 0..=steps {
+            let lift = if steps == 0 {
+                0.0
+            } else {
+                head * view.cam.zoom * k as f32 / steps as f32
+            };
+            let t = view.tile_at(egui::pos2(p.x, p.y + lift));
+            if t.0 >= b.x as f32
+                && t.0 < b.x as f32 + s
+                && t.1 >= b.y as f32
+                && t.1 < b.y as f32 + s
+            {
+                hit = true;
+                break;
+            }
+        }
+        if hit {
+            // nearest = smallest far-corner depth
+            let depth = depth_of(b, content);
             if best.is_none_or(|(bd, _)| depth < bd) {
                 best = Some((depth, b.id));
             }
@@ -274,13 +305,16 @@ impl Game {
 
     pub fn ui_base_tab(&mut self, root: &mut egui::Ui, p: &PlayerView, tex: &Rc<Textures>) {
         let content = self.content;
-        egui::Panel::left("build_menu")
-            .default_size(300.0)
-            .show(root, |ui| {
-                self.ui_build_menu(ui, p, tex);
-            });
+        if self.base.menu_open {
+            egui::Panel::left("build_menu")
+                .default_size(300.0)
+                .show(root, |ui| {
+                    self.ui_build_menu(ui, p, tex);
+                });
+        }
         egui::Panel::right("info_queue")
-            .default_size(290.0)
+            .resizable(false)
+            .exact_size(290.0)
             .show(root, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     if let Some(sel) = self.base.selected {
@@ -304,7 +338,7 @@ impl Game {
                 if !self.base.cam_init {
                     self.base.cam = Camera::centered_on_base(BASE_SIZE as f32);
                     self.base.cam.zoom =
-                        (rect.height() / (BASE_SIZE as f32 * 32.0 + 200.0)).clamp(0.5, 1.2);
+                        (rect.height() * 1.6 / (BASE_SIZE as f32 * 32.0 + 200.0)).clamp(0.6, 1.1);
                     self.base.cam_init = true;
                 }
                 let dt = ui.input(|i| i.stable_dt);
@@ -325,7 +359,14 @@ impl Game {
                 };
                 view.ground(BASE_SIZE);
                 let masks = wall_masks(content, &p.layout.buildings);
-                let hover = resp.hover_pos().map(|h| view.tile_at(h));
+                let ptr = self
+                    .sptr
+                    .tile
+                    .map(|t| view.pos(t.0, t.1))
+                    .or(resp.hover_pos());
+                let clicked =
+                    resp.clicked_by(PointerButton::Primary) || std::mem::take(&mut self.sptr.click);
+                let hover = ptr.map(|h| view.tile_at(h));
                 // placement ghost spec
                 let place_def = self.base.placing.as_ref().and_then(|d| content.building(d));
                 let move_id = self.base.moving;
@@ -363,6 +404,23 @@ impl Game {
                         self.base.selected == Some(b.id),
                         true,
                     );
+                }
+                // overlays on top of every building: selection + build timers
+                if let Some(sel) = self.base.selected.and_then(|id| p.layout.get(id)) {
+                    let sz = content
+                        .building(&sel.def)
+                        .map(|d| d.size as f32)
+                        .unwrap_or(1.0);
+                    view.diamond(
+                        sel.x as f32,
+                        sel.y as f32,
+                        sz,
+                        sz,
+                        Color32::from_rgba_unmultiplied(120, 220, 255, 28),
+                        Stroke::new(2.5, Color32::from_rgb(130, 225, 255)),
+                    );
+                }
+                for b in &p.layout.buildings {
                     if let Some(q) = p.queues.iter().find(
                         |q| matches!(q.kind, QueueKind::Build { building, .. } if building == b.id),
                     ) {
@@ -376,13 +434,18 @@ impl Game {
                             / ((q.finish_at - q.started_at).max(1)) as f64)
                             as f32;
                         view.bar(top, 56.0, frac, Color32::from_rgb(255, 200, 70));
-                        painter.text(
-                            egui::pos2(top.x, top.y - 2.0),
-                            egui::Align2::CENTER_BOTTOM,
-                            fmt_duration((q.finish_at as f64 - now).ceil() as i64),
-                            egui::FontId::proportional(11.0),
-                            Color32::from_rgb(255, 225, 140),
+                        let label = fmt_duration((q.finish_at as f64 - now).ceil().max(0.0) as i64);
+                        let galley = painter.layout_no_wrap(
+                            label,
+                            egui::FontId::proportional(13.0),
+                            Color32::from_rgb(255, 230, 150),
                         );
+                        let r = egui::Rect::from_center_size(
+                            egui::pos2(top.x, top.y - 10.0),
+                            galley.size() + egui::vec2(8.0, 2.0),
+                        );
+                        painter.rect_filled(r, 3.0, Color32::from_black_alpha(190));
+                        painter.galley(r.center() - galley.size() / 2.0, galley, Color32::WHITE);
                     }
                 }
                 if let (Some(d), Some((x, y)), Some(ok)) = (ghost_def, ghost_origin, valid) {
@@ -429,7 +492,7 @@ impl Game {
                         self.base.placing = None;
                         self.base.moving = None;
                     }
-                    if resp.clicked_by(PointerButton::Primary) {
+                    if clicked {
                         if let (Some(d), Some((x, y)), Some(true)) =
                             (ghost_def, ghost_origin, valid)
                         {
@@ -458,15 +521,32 @@ impl Game {
                         egui::FontId::proportional(14.0),
                         Color32::from_rgb(200, 230, 255),
                     );
-                } else if resp.clicked_by(PointerButton::Primary) {
-                    self.base.selected = hover.and_then(|t| footprint_hit(content, &p.layout, t));
+                } else if clicked {
+                    self.base.selected =
+                        ptr.and_then(|h| pick_building(&view, content, &p.layout, h));
+                }
+                if !self.base.menu_open {
+                    let r = egui::Rect::from_min_size(
+                        rect.min + egui::vec2(10.0, 10.0),
+                        egui::vec2(110.0, 28.0),
+                    );
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                        if ui.button("Build menu (B)").clicked() {
+                            self.base.menu_open = true;
+                        }
+                    });
                 }
             });
     }
 
     fn ui_build_menu(&mut self, ui: &mut egui::Ui, p: &PlayerView, tex: &Textures) {
         let content = self.content;
-        ui.heading("Build");
+        ui.horizontal(|ui| {
+            ui.heading("Build");
+            if ui.small_button("Hide (B)").clicked() {
+                self.base.menu_open = false;
+            }
+        });
         ui.horizontal(|ui| {
             for (i, c) in CATEGORIES.iter().enumerate() {
                 if ui.selectable_label(self.base.category == i, *c).clicked() {
@@ -676,6 +756,7 @@ impl Game {
                 let remaining = (q.finish_at as f64 - now).max(0.0);
                 ui.add(
                     egui::ProgressBar::new((1.0 - remaining / total) as f32)
+                        .corner_radius(3.0)
                         .text(fmt_duration(remaining.ceil() as i64)),
                 );
                 ui.horizontal(|ui| {

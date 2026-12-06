@@ -17,7 +17,7 @@
     deploy_clearance: 3,
     relocate_cost: (ferrite: 5000, helium3: 5000),
     sector_slots: 64,
-    alliance_cost: (ferrite: 10000, helium3: 5000),
+    alliance_cost: (ferrite: 3000, helium3: 1500),
     alliance_max_members: 30,
     repair_secs: 1800,
 )

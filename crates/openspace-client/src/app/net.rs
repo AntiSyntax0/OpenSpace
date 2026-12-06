@@ -30,19 +30,51 @@ pub struct NetClient {
     next_id: u32,
 }
 
-/// Normalise "host", "host:port" or a full ws:// URL into a WebSocket URL.
+/// Normalise a user-typed server address into a WebSocket URL.
+///
+/// Accepted forms: `host`, `host:port`, `[v6]:port`, `ws://host[:port][/path]`,
+/// `wss://host[:port][/path]` (`http(s)://` is treated like `ws(s)://`).
+/// A bare host or `host:port` means plain `ws://` with the default game port;
+/// an explicit scheme without a port uses that scheme's standard port (80/443,
+/// i.e. a reverse proxy). An empty path defaults to `/ws`.
 pub fn ws_url(addr: &str) -> String {
     let a = addr.trim();
-    if a.starts_with("ws://") || a.starts_with("wss://") {
-        return a.to_string();
-    }
-    let hostport = if a.contains(':') && !a.ends_with(']') || a.starts_with('[') && a.contains("]:")
-    {
-        a.to_string()
-    } else {
-        format!("{a}:{}", openspace_proto::DEFAULT_PORT)
+    let (scheme, rest, explicit) = match a.split_once("://") {
+        Some((s, r)) => match s.to_ascii_lowercase().as_str() {
+            "ws" | "http" => ("ws", r, true),
+            "wss" | "https" => ("wss", r, true),
+            _ => ("ws", r, true),
+        },
+        None => ("ws", a, false),
     };
-    format!("ws://{hostport}{WS_PATH}")
+    let (authority, path) = match rest.find(['/', '?']) {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let authority = authority.trim_end_matches('/');
+    // Bare IPv6 literal without brackets or port, e.g. "::1".
+    let authority = if authority.matches(':').count() > 1 && !authority.starts_with('[') {
+        format!("[{authority}]")
+    } else {
+        authority.to_string()
+    };
+    let has_port = match authority.rfind(':') {
+        Some(i) => !authority[i..].contains(']'),
+        None => false,
+    };
+    let hostport = if has_port || explicit {
+        authority
+    } else {
+        format!("{authority}:{}", openspace_proto::DEFAULT_PORT)
+    };
+    let path = if path.is_empty() || path == "/" {
+        WS_PATH.to_string()
+    } else if path.starts_with('?') {
+        format!("{WS_PATH}{path}")
+    } else {
+        path.to_string()
+    };
+    format!("{scheme}://{hostport}{path}")
 }
 
 impl NetClient {
@@ -238,7 +270,37 @@ mod tests {
     fn url_normalisation() {
         assert_eq!(ws_url("127.0.0.1:7878"), "ws://127.0.0.1:7878/ws");
         assert_eq!(ws_url("example.org"), "ws://example.org:7878/ws");
+        assert_eq!(ws_url("  example.org:9000 "), "ws://example.org:9000/ws");
         assert_eq!(ws_url("ws://a:1/ws"), "ws://a:1/ws");
+        assert_eq!(ws_url("ws://a:1"), "ws://a:1/ws");
+        assert_eq!(ws_url("ws://a:1/"), "ws://a:1/ws");
+        assert_eq!(ws_url("ws://a:1/custom"), "ws://a:1/custom");
+        assert_eq!(ws_url("ws://a"), "ws://a/ws");
+        assert_eq!(
+            ws_url("wss://play.example.org"),
+            "wss://play.example.org/ws"
+        );
+        assert_eq!(
+            ws_url("wss://play.example.org/ws"),
+            "wss://play.example.org/ws"
+        );
+        assert_eq!(
+            ws_url("WSS://p.example.org:8443/x/ws"),
+            "wss://p.example.org:8443/x/ws"
+        );
+        assert_eq!(ws_url("https://p.example.org"), "wss://p.example.org/ws");
+        assert_eq!(
+            ws_url("http://p.example.org:81"),
+            "ws://p.example.org:81/ws"
+        );
+    }
+
+    #[test]
+    fn url_ipv6() {
+        assert_eq!(ws_url("[::1]:7878"), "ws://[::1]:7878/ws");
+        assert_eq!(ws_url("[::1]"), "ws://[::1]:7878/ws");
+        assert_eq!(ws_url("::1"), "ws://[::1]:7878/ws");
+        assert_eq!(ws_url("wss://[2001:db8::1]/ws"), "wss://[2001:db8::1]/ws");
     }
 
     #[test]

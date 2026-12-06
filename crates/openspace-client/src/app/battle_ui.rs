@@ -11,6 +11,10 @@ use openspace_data::{BASE_SIZE, TICKS_PER_SEC, TILE};
 use openspace_proto::*;
 use openspace_sim::Team;
 
+/// Units are drawn this much larger than their native sprite so they read at
+/// the default battle zoom.
+const UNIT_SCALE: f32 = 1.5;
+
 impl Game {
     pub fn ui_battle(&mut self, root: &mut egui::Ui) {
         let Some(mut b) = self.battle.take() else {
@@ -60,13 +64,13 @@ impl Game {
                         .add_enabled(
                             !finished,
                             egui::Button::new(
-                                RichText::new("End battle").color(Color32::from_rgb(255, 150, 130)),
+                                RichText::new("End battle (Space)")
+                                    .color(Color32::from_rgb(255, 150, 130)),
                             ),
                         )
                         .clicked()
                     {
-                        b.manual_end = true;
-                        b.battle.end();
+                        b.confirm_end = true;
                     }
                     ui.label(RichText::new("Loot at stake:").small());
                     cost_label(ui, Some(&tex), &b.lootable, None);
@@ -133,7 +137,7 @@ impl Game {
                                         if let Some(t) =
                                             tex.get(&sprites::unit_key(&key.0, Tint::Player))
                                         {
-                                            ui.image((t.handle.id(), t.size));
+                                            ui.image((t.handle.id(), t.size * 1.5));
                                         }
                                         ui.label(format!("{name} L{}  x{left}", key.1));
                                     })
@@ -157,6 +161,58 @@ impl Game {
                     }
                 });
             });
+        }
+
+        // ---- keyboard: Space ends the battle (with confirmation), Esc backs out
+        let ctx0 = root.ctx().clone();
+        if live && !b.battle.is_finished() {
+            let script_space = std::mem::take(&mut self.sptr.space);
+            let (space, esc, enter) = ctx0.input(|i| {
+                (
+                    i.key_pressed(egui::Key::Space) || script_space,
+                    i.key_pressed(egui::Key::Escape),
+                    i.key_pressed(egui::Key::Enter),
+                )
+            });
+            if b.confirm_end {
+                if space || enter {
+                    b.confirm_end = false;
+                    b.manual_end = true;
+                    b.battle.end();
+                } else if esc {
+                    b.confirm_end = false;
+                }
+            } else if space {
+                b.confirm_end = true;
+            }
+        } else {
+            b.confirm_end = false;
+        }
+        if b.confirm_end {
+            egui::Window::new("End battle?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .order(egui::Order::Foreground)
+                .show(&ctx0, |ui| {
+                    ui.label("Stop attacking now? Units still alive are lost with the battle.");
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button(
+                                RichText::new("End battle (Space)")
+                                    .color(Color32::from_rgb(255, 150, 130)),
+                            )
+                            .clicked()
+                        {
+                            b.confirm_end = false;
+                            b.manual_end = true;
+                            b.battle.end();
+                        }
+                        if ui.button("Keep fighting (Esc)").clicked() {
+                            b.confirm_end = false;
+                        }
+                    });
+                });
         }
 
         // ---- world
@@ -204,9 +260,9 @@ impl Game {
                     for (i, ok) in b.deploy_mask.iter().enumerate() {
                         let (x, y) = ((i as i32 % BASE_SIZE) as f32, (i as i32 / BASE_SIZE) as f32);
                         let col = if *ok {
-                            Color32::from_rgba_unmultiplied(70, 200, 255, 22)
+                            Color32::from_rgba_unmultiplied(70, 200, 255, 38)
                         } else {
-                            Color32::from_rgba_unmultiplied(255, 40, 40, 46)
+                            Color32::from_rgba_unmultiplied(255, 40, 40, 52)
                         };
                         view.diamond(x, y, 1.0, 1.0, col, Stroke::NONE);
                     }
@@ -294,7 +350,7 @@ impl Game {
                             view.sprite_scaled(
                                 &sprites::unit_key(&u.unit, tint),
                                 at,
-                                1.0,
+                                UNIT_SCALE,
                                 -UNIT_ANCHOR_FROM_BOTTOM,
                                 Color32::WHITE,
                             );
@@ -304,10 +360,10 @@ impl Game {
                                     44.0
                                 } else {
                                     34.0
-                                };
+                                } * UNIT_SCALE;
                                 view.bar(
                                     egui::pos2(at.x, at.y - lift * view.cam.zoom),
-                                    18.0,
+                                    24.0,
                                     frac,
                                     hp_color(frac),
                                 );
@@ -364,7 +420,12 @@ impl Game {
 
                 // input: deploy
                 if live && !b.battle.is_finished() {
-                    if let Some(h) = resp.hover_pos() {
+                    let ptr = self
+                        .sptr
+                        .tile
+                        .map(|t| view.pos(t.0, t.1))
+                        .or(resp.hover_pos());
+                    if let Some(h) = ptr.filter(|_| !b.confirm_end) {
                         let t = view.tile_at(h);
                         let (mx, my) = ((t.0 * TILE as f32) as i32, (t.1 * TILE as f32) as i32);
                         let ok = b.battle.can_deploy_at(mx, my);
@@ -384,12 +445,13 @@ impl Game {
                             view.sprite_scaled(
                                 &sprites::unit_key(&sel.0, Tint::Player),
                                 h,
-                                1.0,
+                                UNIT_SCALE,
                                 -UNIT_ANCHOR_FROM_BOTTOM,
                                 tintc,
                             );
-                            let pressed = resp.is_pointer_button_down_on()
-                                && ui.input(|i| i.pointer.button_down(PointerButton::Primary));
+                            let pressed = (resp.is_pointer_button_down_on()
+                                && ui.input(|i| i.pointer.button_down(PointerButton::Primary)))
+                                || self.sptr.down;
                             if pressed && ok && left > 0 && now - b.last_drop > 0.14 {
                                 b.last_drop = now;
                                 let cmd = DeployCmd {
@@ -464,11 +526,11 @@ impl Game {
                                 ui.label(if b.sent {
                                     "Reporting the result to the server..."
                                 } else {
-                                    "Battle finished."
+                                    "Battle finished. Reporting again shortly..."
                                 });
                             });
-                            if !b.sent && ui.button("Retry report").clicked() {
-                                b.sent = false;
+                            if !b.sent && ui.button("Retry report now").clicked() {
+                                b.report_at = -100.0;
                             }
                         });
                 }
@@ -563,17 +625,22 @@ impl Game {
         }
 
         if leave {
-            if live {
-                self.request(Request::GetPlayer, Tag::Action("Refresh"));
-                self.log.requested = false;
-            } else {
-                self.tab = Tab::Log;
-            }
-            self.screen = Screen::Game;
-            self.battle = None;
+            self.leave_battle(live);
         } else {
             self.battle = Some(b);
         }
+    }
+
+    /// Return from a battle (or replay) to the base screens.
+    pub fn leave_battle(&mut self, live: bool) {
+        if live {
+            self.request(Request::GetPlayer, Tag::Action("Refresh"));
+            self.log.requested = false;
+        } else {
+            self.tab = Tab::Log;
+        }
+        self.screen = Screen::Game;
+        self.battle = None;
     }
 }
 

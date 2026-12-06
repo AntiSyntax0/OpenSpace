@@ -46,6 +46,14 @@ impl Dirs {
             }
         }
     }
+    /// Everything under one explicit directory (`--data-dir`, tests).
+    pub fn with_root(root: &Path) -> Dirs {
+        Dirs {
+            config: root.to_path_buf(),
+            data: root.to_path_buf(),
+            portable: true,
+        }
+    }
     pub fn settings_path(&self) -> PathBuf {
         self.config.join("settings.json")
     }

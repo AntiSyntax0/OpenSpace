@@ -212,7 +212,7 @@ pub fn draw_building(
     } else if let Some(k) = building_sprite_key(content, b, tint, masks) {
         v.sprite(&k, at, col);
     }
-    if show_level && b.level > 0 && v.cam.zoom >= 0.55 && def.kind != BuildingKind::Wall {
+    if show_level && b.level > 0 && v.cam.zoom >= 0.45 && def.kind != BuildingKind::Wall {
         let p = Pos2::new(at.x, at.y - 6.0 * v.cam.zoom);
         let r = Rect::from_center_size(p, Vec2::new(22.0, 12.0) * v.cam.zoom.clamp(0.7, 1.3));
         v.painter

@@ -97,12 +97,19 @@ pub struct Args {
     pub auto_attack: bool,
     pub tab: Option<String>,
     pub server: Option<String>,
+    /// Scripted UI scenario to run after solo autostart (test facility).
+    pub script: Option<String>,
+    /// Directory the scenario screenshots are written to.
+    pub shot_dir: std::path::PathBuf,
+    /// Use this directory for settings and solo data (instead of the OS dirs).
+    pub data_dir: Option<std::path::PathBuf>,
 }
 
 impl Args {
     pub fn parse(it: impl Iterator<Item = String>) -> Args {
         let mut a = Args {
             after_secs: 8.0,
+            shot_dir: ".".into(),
             ..Default::default()
         };
         let mut it = it.peekable();
@@ -116,6 +123,14 @@ impl Args {
                 "--auto-attack" => a.auto_attack = true,
                 "--tab" => a.tab = it.next(),
                 "--server" => a.server = it.next(),
+                "--script" => {
+                    a.script = it.next();
+                    a.solo_autostart = true;
+                }
+                "--shot-dir" => {
+                    a.shot_dir = it.next().map(Into::into).unwrap_or_else(|| ".".into())
+                }
+                "--data-dir" => a.data_dir = it.next().map(Into::into),
                 _ => {}
             }
         }
@@ -135,6 +150,22 @@ pub struct BaseUi {
     pub category: usize,
     pub confirm_demolish: Option<u32>,
     pub cam_init: bool,
+    /// Build menu panel visible (toggled with B).
+    pub menu_open: bool,
+}
+
+/// Synthetic pointer used by scripted scenarios. It feeds the very same
+/// hover/click/drag code paths a real mouse does.
+#[derive(Default)]
+pub struct ScriptPtr {
+    /// Pretend the cursor hovers this tile (fractional tile coordinates).
+    pub tile: Option<(f32, f32)>,
+    /// One-shot primary click at `tile`.
+    pub click: bool,
+    /// Primary button held (drag).
+    pub down: bool,
+    /// One-shot Space key press (battle end confirmation).
+    pub space: bool,
 }
 
 pub struct ArmyUi {
@@ -166,6 +197,8 @@ pub struct AllyUi {
     pub new_tag: String,
     pub new_desc: String,
     pub requested: bool,
+    /// Alliance the last request was made for (None = not in one).
+    pub loaded_for: Option<AllianceId>,
     pub reinforce_target: Option<PlayerId>,
     pub reinforce_unit: String,
     pub reinforce_count: u32,
@@ -221,7 +254,10 @@ pub struct BattleState {
     pub fx: Vec<Fx>,
     pub cam: Camera,
     pub manual_end: bool,
+    pub confirm_end: bool,
     pub sent: bool,
+    /// When the result report was last sent (retry back-off).
+    pub report_at: f64,
     pub result: Option<AttackResult>,
     pub replay: Option<ReplayState>,
     pub last_drop: f64,
@@ -272,6 +308,9 @@ pub struct Game {
     pub quit: bool,
     pub started: bool,
     pub auto_attack_state: u8,
+    pub sptr: ScriptPtr,
+    pub script: Option<super::script::ScriptRun>,
+    pub shot_queue: Vec<std::path::PathBuf>,
     #[cfg(feature = "solo")]
     pub embedded: Option<openspace_server::EmbeddedServer>,
 }
@@ -282,7 +321,10 @@ pub fn leak_content(c: Content) -> &'static Content {
 
 impl Game {
     pub fn new(args: Args) -> Game {
-        let dirs = Dirs::resolve();
+        let dirs = match &args.data_dir {
+            Some(d) => Dirs::with_root(d),
+            None => Dirs::resolve(),
+        };
         let settings = Settings::load(&dirs);
         let addr = args
             .server
@@ -325,6 +367,7 @@ impl Game {
                 category: 0,
                 confirm_demolish: None,
                 cam_init: false,
+                menu_open: true,
             },
             army: ArmyUi {
                 counts: HashMap::new(),
@@ -357,6 +400,9 @@ impl Game {
             quit: false,
             started: false,
             auto_attack_state: 10,
+            sptr: ScriptPtr::default(),
+            script: None,
+            shot_queue: Vec::new(),
             #[cfg(feature = "solo")]
             embedded: None,
         }
@@ -374,8 +420,12 @@ impl Game {
     }
 
     pub fn toast(&mut self, kind: ToastKind, text: impl Into<String>) {
+        let text = text.into();
+        if self.script.is_some() {
+            eprintln!("[script] toast: {text}");
+        }
         self.toasts.push(Toast {
-            text: text.into(),
+            text,
             kind,
             born: self.now,
         });
@@ -780,7 +830,9 @@ impl Game {
             fx: Vec::new(),
             cam,
             manual_end: false,
+            confirm_end: false,
             sent: false,
+            report_at: -100.0,
             result: None,
             replay: None,
             last_drop: -10.0,
@@ -840,10 +892,12 @@ impl Game {
             Some(r) => r.speed,
             None => 1.0,
         };
-        if b.battle.is_finished() {
-            return;
+        b.fx.retain(|f| now - f.born < f.dur);
+        // (A battle ended by hand is already finished here; it still has to
+        // be reported below.)
+        if !b.battle.is_finished() {
+            b.acc += dt.min(0.25) * speed;
         }
-        b.acc += dt.min(0.25) * speed;
         let mut steps = 0;
         while b.acc >= tick_dt && !b.battle.is_finished() && steps < 12 {
             b.acc -= tick_dt;
@@ -880,8 +934,9 @@ impl Game {
             b.acc = tick_dt;
         }
         b.fx.retain(|f| now - f.born < f.dur);
-        if b.battle.is_finished() && b.replay.is_none() && !b.sent {
+        if b.battle.is_finished() && b.replay.is_none() && !b.sent && now - b.report_at > 3.0 {
             b.sent = true;
+            b.report_at = now;
             let end_tick = if b.manual_end {
                 Some(b.battle.tick)
             } else {

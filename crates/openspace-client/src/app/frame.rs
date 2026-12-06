@@ -78,8 +78,17 @@ impl Game {
         if !self.started {
             self.started = true;
             apply_theme(ctx);
+            self.script_init();
             if self.args.solo_autostart {
-                self.start_solo();
+                #[allow(unused_mut)]
+                let mut started = false;
+                #[cfg(feature = "solo")]
+                if self.args.script.as_deref() == Some("alliance") {
+                    started = self.start_script_server();
+                }
+                if !started {
+                    self.start_solo();
+                }
             }
         }
         self.process_net();
@@ -92,7 +101,9 @@ impl Game {
         if self.screen == Screen::Battle {
             self.advance_battle(dt);
         }
+        self.global_keys(ctx);
         self.periodic();
+        self.script_tick();
 
         let mut root = egui::Ui::new(
             ctx.clone(),
@@ -112,6 +123,56 @@ impl Game {
         self.ui_toasts(ctx);
         if self.quit {
             std::process::exit(0);
+        }
+    }
+
+    /// Keyboard shortcuts: Esc closes/cancels, B build menu, M sector map.
+    /// (Space in battle is handled by the battle screen.) Ignored while a
+    /// text field has focus.
+    fn global_keys(&mut self, ctx: &egui::Context) {
+        if self.screen != Screen::Game || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let (esc, b, m) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::B),
+                i.key_pressed(egui::Key::M),
+            )
+        });
+        if esc {
+            if self.base.placing.is_some() || self.base.moving.is_some() {
+                self.base.placing = None;
+                self.base.moving = None;
+            } else if self.map.scout.is_some() {
+                self.map.scout = None;
+            } else if self.base.confirm_demolish.is_some() {
+                self.base.confirm_demolish = None;
+            } else if self.chat.open {
+                self.chat.open = false;
+            } else if self.base.selected.is_some() {
+                self.base.selected = None;
+            } else if self.tab != Tab::Base {
+                self.tab = Tab::Base;
+            }
+        }
+        if b {
+            if self.tab == Tab::Base {
+                self.base.menu_open = !self.base.menu_open;
+            } else {
+                self.tab = Tab::Base;
+                self.base.menu_open = true;
+            }
+            self.base.moving = None;
+        }
+        if m {
+            self.tab = if self.tab == Tab::Map {
+                Tab::Base
+            } else {
+                Tab::Map
+            };
+            self.base.placing = None;
+            self.base.moving = None;
         }
     }
 
@@ -255,5 +316,80 @@ pub fn starfield(ui: &egui::Ui, time: f64) {
             r,
             Color32::from_rgba_unmultiplied(190, 215, 255, a),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game() -> Game {
+        let dir = std::env::temp_dir().join(format!("openspace-test-{}", std::process::id()));
+        let args = Args {
+            data_dir: Some(dir),
+            ..Default::default()
+        };
+        let mut g = Game::new(args);
+        g.screen = Screen::Game;
+        g
+    }
+
+    fn press(g: &mut Game, key: egui::Key) {
+        let ctx = egui::Context::default();
+        let ev = egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let input = egui::RawInput {
+            events: vec![ev],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            g.global_keys(ui.ctx());
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn escape_cancels_placement_then_selection_then_tab() {
+        let mut g = game();
+        g.tab = Tab::Army;
+        g.base.placing = Some("ferrite_drill".into());
+        g.base.selected = Some(3);
+        press(&mut g, egui::Key::Escape);
+        assert!(g.base.placing.is_none());
+        assert_eq!(g.base.selected, Some(3));
+        press(&mut g, egui::Key::Escape);
+        assert!(g.base.selected.is_none());
+        assert_eq!(g.tab, Tab::Army);
+        press(&mut g, egui::Key::Escape);
+        assert_eq!(g.tab, Tab::Base);
+    }
+
+    #[test]
+    fn b_opens_build_menu_and_m_the_map() {
+        let mut g = game();
+        g.tab = Tab::Army;
+        g.base.menu_open = false;
+        press(&mut g, egui::Key::B);
+        assert_eq!(g.tab, Tab::Base);
+        assert!(g.base.menu_open);
+        press(&mut g, egui::Key::B);
+        assert!(!g.base.menu_open, "B toggles on the base tab");
+        press(&mut g, egui::Key::M);
+        assert_eq!(g.tab, Tab::Map);
+        press(&mut g, egui::Key::M);
+        assert_eq!(g.tab, Tab::Base);
+    }
+
+    #[test]
+    fn keys_ignored_outside_game_screen() {
+        let mut g = game();
+        g.screen = Screen::Menu;
+        press(&mut g, egui::Key::M);
+        assert_eq!(g.tab, Tab::Base);
     }
 }

@@ -90,7 +90,7 @@ impl Game {
                         let r = ui.add(
                             egui::TextEdit::singleline(&mut self.addr_input)
                                 .desired_width(220.0)
-                                .hint_text("host:port"),
+                                .hint_text("host, host:port or wss://host"),
                         );
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         if ui.button("Join Server").clicked() || enter {

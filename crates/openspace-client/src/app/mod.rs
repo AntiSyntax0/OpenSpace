@@ -11,6 +11,7 @@ mod log_ui;
 mod map;
 mod menu;
 pub mod net;
+mod script;
 pub mod storage;
 mod textures;
 pub mod world;
@@ -38,7 +39,10 @@ pub fn run() {
         .insert_non_send(game)
         .add_systems(Startup, setup_camera)
         .add_systems(EguiPrimaryContextPass, egui_system)
-        .add_systems(Update, (window_system, screenshot_system));
+        .add_systems(
+            Update,
+            (window_system, window_icon_system, screenshot_system),
+        );
     app.run();
 }
 
@@ -71,6 +75,26 @@ fn window_system(
     }
 }
 
+/// Sets the window icon from the procedural `app_icon` sprite (once the
+/// native window exists).
+fn window_icon_system(mut done: Local<bool>) {
+    if *done {
+        return;
+    }
+    bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+        let Some(w) = ww.windows.values().next() else {
+            return;
+        };
+        *done = true;
+        let img = crate::sprites::app_icon();
+        let (iw, ih) = (img.width(), img.height());
+        match winit::window::Icon::from_rgba(img.into_raw(), iw, ih) {
+            Ok(icon) => w.set_window_icon(Some(icon)),
+            Err(e) => eprintln!("window icon: {e}"),
+        }
+    });
+}
+
 #[derive(Default)]
 struct ShotState {
     requested_at: Option<f32>,
@@ -79,10 +103,25 @@ struct ShotState {
 fn screenshot_system(
     mut commands: Commands,
     time: Res<Time>,
-    game: NonSend<Game>,
+    mut game: NonSendMut<Game>,
     mut st: Local<ShotState>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    // Scripted scenarios queue their own screenshots.
+    for path in std::mem::take(&mut game.shot_queue) {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+    if game.script_exit_ready(time.elapsed_secs_f64()) {
+        let failed = game.script.as_ref().is_some_and(|s| s.failed);
+        exit.write(if failed {
+            AppExit::error()
+        } else {
+            AppExit::Success
+        });
+        return;
+    }
     let Some(path) = game.args.screenshot.clone() else {
         return;
     };

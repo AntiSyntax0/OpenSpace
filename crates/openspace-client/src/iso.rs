@@ -1,21 +1,25 @@
 //! Isometric projection helpers (pure math, no GPU).
 //!
-//! Tile `(x, y)` maps to world coordinates `((x - y) * 32, -(x + y) * 16)` with
-//! the world Y axis pointing up. Tiles are 64x32 px diamonds. Larger `x + y`
-//! is further away, so depth sorting draws by descending `x + y`.
+//! Tile `(x, y)` maps to world coordinates `((x - y) * 32, (x + y) * 16)` with
+//! the world Y axis pointing up: `+x` runs up-right, `+y` runs up-left, and the
+//! tile origin `(x, y)` is the *bottom* vertex of the tile diamond. This is the
+//! same convention the sprite generator uses (a sprite's bottom-centre is its
+//! footprint origin, the footprint extends up the screen). Tiles are 64x32 px
+//! diamonds. Larger `x + y` is further away (higher on screen), so depth
+//! sorting draws by descending `x + y`.
 
 pub const TILE_W: f32 = 64.0;
 pub const TILE_H: f32 = 32.0;
 
 /// Tile (fractional) coordinates -> world coordinates (y up).
 pub fn tile_to_world(x: f32, y: f32) -> (f32, f32) {
-    ((x - y) * TILE_W / 2.0, -(x + y) * TILE_H / 2.0)
+    ((x - y) * TILE_W / 2.0, (x + y) * TILE_H / 2.0)
 }
 
 /// World coordinates (y up) -> fractional tile coordinates.
 pub fn world_to_tile(wx: f32, wy: f32) -> (f32, f32) {
     let a = wx / (TILE_W / 2.0); // x - y
-    let b = -wy / (TILE_H / 2.0); // x + y
+    let b = wy / (TILE_H / 2.0); // x + y
     ((a + b) / 2.0, (b - a) / 2.0)
 }
 
@@ -74,7 +78,7 @@ impl Camera {
     /// Keep the camera within the base diamond (plus a margin).
     pub fn clamp_to_base(&mut self, size: f32) {
         let (lo_x, hi_x) = (-size * TILE_W / 2.0 - 200.0, size * TILE_W / 2.0 + 200.0);
-        let (lo_y, hi_y) = (-size * TILE_H - 200.0, 200.0);
+        let (lo_y, hi_y) = (-200.0, size * TILE_H + 200.0);
         self.x = self.x.clamp(lo_x, hi_x);
         self.y = self.y.clamp(lo_y, hi_y);
     }
@@ -96,8 +100,8 @@ mod tests {
                 );
             }
         }
-        assert_eq!(tile_to_world(1.0, 0.0), (32.0, -16.0));
-        assert_eq!(tile_to_world(0.0, 1.0), (-32.0, -16.0));
+        assert_eq!(tile_to_world(1.0, 0.0), (32.0, 16.0));
+        assert_eq!(tile_to_world(0.0, 1.0), (-32.0, 16.0));
     }
 
     #[test]

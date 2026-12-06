@@ -15,23 +15,17 @@ fn rank_name(r: AllianceRank) -> &'static str {
 impl Game {
     pub fn ui_alliance_tab(&mut self, root: &mut egui::Ui, p: &PlayerView) {
         let my_alliance = p.alliance.clone();
-        if !self.ally.requested {
+        let my_id = my_alliance.as_ref().map(|a| a.id);
+        // (Re)load when asked to, or when our membership changed (e.g. right
+        // after founding or joining: the player push arrives after the click).
+        if !self.ally.requested || self.ally.loaded_for != my_id {
             self.ally.requested = true;
+            self.ally.loaded_for = my_id;
+            self.ally.view = None;
             match &my_alliance {
-                Some(a) => {
-                    self.ally.view = None;
-                    self.request(Request::GetAlliance { alliance: a.id }, Tag::Alliance);
-                }
-                None => {
-                    self.ally.view = None;
-                    self.request(Request::ListAlliances, Tag::Alliances);
-                }
+                Some(a) => self.request(Request::GetAlliance { alliance: a.id }, Tag::Alliance),
+                None => self.request(Request::ListAlliances, Tag::Alliances),
             }
-        }
-        // Membership changed through a push: reload.
-        let viewing = self.ally.view.as_ref().map(|v| v.summary.id);
-        if viewing != my_alliance.as_ref().map(|a| a.id) && viewing.is_some() {
-            self.ally.requested = false;
         }
         egui::CentralPanel::default().show(root, |ui| match my_alliance {
             Some(a) => self.ui_my_alliance(ui, p, a),

@@ -107,6 +107,9 @@ impl Game {
                 }
             });
             ui.separator();
+            if self.leaders.rows.is_empty() {
+                ui.label(RichText::new("No entries yet.").color(Color32::GRAY));
+            }
             let me = self
                 .player
                 .as_ref()
