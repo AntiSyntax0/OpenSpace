@@ -22,15 +22,12 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/AntiSyntax0/OpenSpace"
-authors = ["OpenSpace contributors"]
-rust-version = "1.90"
 
 [workspace.dependencies]
 openspace-data = { path = "crates/openspace-data" }
 openspace-proto = { path = "crates/openspace-proto" }
 openspace-sim = { path = "crates/openspace-sim" }
 openspace-npc = { path = "crates/openspace-npc" }
-openspace-server = { path = "crates/openspace-server" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ron = "0.12"

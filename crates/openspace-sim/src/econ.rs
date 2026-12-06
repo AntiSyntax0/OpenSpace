@@ -65,7 +65,9 @@ pub fn base_stats(content: &Content, layout: &BaseLayout) -> BaseStats {
         if b.level == 0 {
             continue;
         }
-        let Some(def) = content.building(&b.def) else { continue };
+        let Some(def) = content.building(&b.def) else {
+            continue;
+        };
         let st = def.stats(b.level);
         match def.kind {
             BuildingKind::Core => {
@@ -74,7 +76,9 @@ pub fn base_stats(content: &Content, layout: &BaseLayout) -> BaseStats {
                     *s.capacity.get_mut(k) += st.capacity;
                 }
             }
-            BuildingKind::Extractor(k) => *s.production_per_hour.get_mut(k) += st.production_per_hour,
+            BuildingKind::Extractor(k) => {
+                *s.production_per_hour.get_mut(k) += st.production_per_hour
+            }
             BuildingKind::Storage(k) => *s.capacity.get_mut(k) += st.capacity,
             BuildingKind::Factory(Domain::Ground) => {
                 s.ground_housing += st.capacity as u32;
@@ -113,7 +117,11 @@ pub fn accrue(stored: Resources, stats: &BaseStats, secs: u64) -> Resources {
 /// The Core shelters `core_protected_pct` of its own capacity.
 pub fn lootable(content: &Content, stored: &Resources, stats: &BaseStats) -> Resources {
     let core = content.core();
-    let core_cap = if stats.core_level > 0 { core.stats(stats.core_level).capacity } else { 0 };
+    let core_cap = if stats.core_level > 0 {
+        core.stats(stats.core_level).capacity
+    } else {
+        0
+    };
     let protected = core_cap * content.balance.core_protected_pct as u64 / 100;
     let mut out = Resources::ZERO;
     for k in ResourceKind::ALL {
@@ -146,7 +154,10 @@ mod tests {
         assert!(s.production_per_hour.ferrite > 0);
         assert!(s.builders >= 1);
         let r = accrue(Resources::ZERO, &s, 3600);
-        assert_eq!(r.ferrite, s.production_per_hour.ferrite.min(s.capacity.ferrite));
+        assert_eq!(
+            r.ferrite,
+            s.production_per_hour.ferrite.min(s.capacity.ferrite)
+        );
         let big = accrue(Resources::ZERO, &s, 10_000_000);
         assert_eq!(big.ferrite, s.capacity.ferrite);
     }

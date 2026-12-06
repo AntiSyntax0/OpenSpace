@@ -1,8 +1,11 @@
 [package]
 name = "openspace-npc"
+description = "OpenSpace NPC content: outpost generators, commander brains, raid planning, names"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
+openspace-data.workspace = true
+openspace-sim.workspace = true

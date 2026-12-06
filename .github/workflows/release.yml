@@ -1,0 +1,166 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for artifacts (no release is published for manual runs)"
+        default: "dev"
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+
+jobs:
+  desktop:
+    name: desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev pkg-config rpm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --profile dist --locked --target ${{ matrix.target }} -p openspace-client -p openspace-server --features openspace-server/postgres
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh target/${{ matrix.target }}/dist "$VERSION"
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: packaging/macos/package.sh target/${{ matrix.target }}/dist "$VERSION"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: packaging/windows/package.ps1 -BinDir target/${{ matrix.target }}/dist -Version "$env:VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/*
+
+  server-musl:
+    name: server (${{ matrix.arch }} musl)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+          - arch: arm64
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --profile dist --locked --target ${{ matrix.target }} -p openspace-server --features postgres
+      - name: Archive
+        run: |
+          mkdir -p dist bin
+          cp target/${{ matrix.target }}/dist/openspace-server bin/
+          tar -C bin -czf "dist/openspace-server-${VERSION#v}-linux-${{ matrix.arch }}-static.tar.gz" openspace-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.arch }}
+          path: |
+            dist/*
+            bin/openspace-server
+
+  docker:
+    needs: server-musl
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-amd64
+          path: art-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-arm64
+          path: art-arm64
+      - name: Stage binaries
+        run: |
+          for a in amd64 arm64; do
+            mkdir -p docker/bin/$a
+            cp art-$a/bin/openspace-server docker/bin/$a/
+            chmod +x docker/bin/$a/openspace-server
+          done
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: img
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          v=${VERSION#v}
+          tags="ghcr.io/$owner/openspace-server:$v"
+          case "$v" in *-*) ;; *) tags="$tags,ghcr.io/$owner/openspace-server:latest" ;; esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.img.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+
+  publish:
+    needs: [desktop, server-musl]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect
+        run: |
+          mkdir -p out
+          find artifacts -path '*/bin/*' -prune -o -type f -print -exec cp {} out/ \;
+          cd out && sha256sum * > SHA256SUMS.txt && ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true

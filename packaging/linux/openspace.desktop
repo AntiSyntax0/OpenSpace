@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OpenSpace
+GenericName=Space Strategy Game
+Comment=Build, defend and raid across the frontier
+Exec=openspace
+Icon=openspace
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=space;strategy;mmo;base;

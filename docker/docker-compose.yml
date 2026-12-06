@@ -1,0 +1,12 @@
+# Minimal self-hosted OpenSpace server.
+#   docker compose -f docker/docker-compose.yml up -d
+services:
+  openspace:
+    image: ghcr.io/antisyntax0/openspace-server:latest
+    restart: unless-stopped
+    ports:
+      - "7878:7878"
+    volumes:
+      - openspace-data:/data
+volumes:
+  openspace-data:

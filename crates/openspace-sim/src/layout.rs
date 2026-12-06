@@ -60,13 +60,27 @@ impl BaseLayout {
     }
     pub fn core_level(&self, content: &Content) -> u8 {
         let core = content.core();
-        self.buildings.iter().filter(|b| b.def == core.id).map(|b| b.level).max().unwrap_or(0)
+        self.buildings
+            .iter()
+            .filter(|b| b.def == core.id)
+            .map(|b| b.level)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Check that a building of `def` can stand at (x, y) without overlapping
     /// anything (ignoring building `ignore`).
-    pub fn check_spot(&self, content: &Content, def: &str, x: i16, y: i16, ignore: Option<u32>) -> Result<(), PlacementError> {
-        let d = content.building(def).ok_or(PlacementError::UnknownBuilding)?;
+    pub fn check_spot(
+        &self,
+        content: &Content,
+        def: &str,
+        x: i16,
+        y: i16,
+        ignore: Option<u32>,
+    ) -> Result<(), PlacementError> {
+        let d = content
+            .building(def)
+            .ok_or(PlacementError::UnknownBuilding)?;
         let s = d.size as i16;
         if x < 0 || y < 0 || x + s > BASE_SIZE as i16 || y + s > BASE_SIZE as i16 {
             return Err(PlacementError::OutOfBounds);
@@ -75,7 +89,9 @@ impl BaseLayout {
             if Some(b.id) == ignore {
                 continue;
             }
-            let Some(bd) = content.building(&b.def) else { continue };
+            let Some(bd) = content.building(&b.def) else {
+                continue;
+            };
             let bs = bd.size as i16;
             if x < b.x + bs && b.x < x + s && y < b.y + bs && b.y < y + s {
                 return Err(PlacementError::Overlaps(b.id));
@@ -85,8 +101,16 @@ impl BaseLayout {
     }
 
     /// Full validation for placing a brand new building.
-    pub fn check_new(&self, content: &Content, def: &str, x: i16, y: i16) -> Result<(), PlacementError> {
-        let d = content.building(def).ok_or(PlacementError::UnknownBuilding)?;
+    pub fn check_new(
+        &self,
+        content: &Content,
+        def: &str,
+        x: i16,
+        y: i16,
+    ) -> Result<(), PlacementError> {
+        let d = content
+            .building(def)
+            .ok_or(PlacementError::UnknownBuilding)?;
         let core = self.core_level(content);
         if d.kind != BuildingKind::Core {
             let need = d.core_required_for(1);
@@ -103,7 +127,9 @@ impl BaseLayout {
     /// Validation for upgrading building `id` to the next level.
     pub fn check_upgrade(&self, content: &Content, id: u32) -> Result<u8, PlacementError> {
         let b = self.get(id).ok_or(PlacementError::NotFound)?;
-        let d = content.building(&b.def).ok_or(PlacementError::UnknownBuilding)?;
+        let d = content
+            .building(&b.def)
+            .ok_or(PlacementError::UnknownBuilding)?;
         let target = b.level + 1;
         if target > d.max_level {
             return Err(PlacementError::MaxLevel);
@@ -118,7 +144,10 @@ impl BaseLayout {
     }
 
     /// Building footprints in milli-tiles: (id, x0, y0, x1, y1).
-    pub fn rects<'a>(&'a self, content: &'a Content) -> impl Iterator<Item = (u32, i32, i32, i32, i32)> + 'a {
+    pub fn rects<'a>(
+        &'a self,
+        content: &'a Content,
+    ) -> impl Iterator<Item = (u32, i32, i32, i32, i32)> + 'a {
         self.buildings.iter().filter_map(move |b| {
             let d = content.building(&b.def)?;
             let x0 = b.x as i32 * TILE;
@@ -131,7 +160,12 @@ impl BaseLayout {
 
 /// True if an attacker may deploy at milli-tile point (px, py), given the
 /// footprints of the (still standing) buildings.
-pub fn can_deploy_at(px: i32, py: i32, clearance_tiles: u32, rects: impl Iterator<Item = (i32, i32, i32, i32)>) -> bool {
+pub fn can_deploy_at(
+    px: i32,
+    py: i32,
+    clearance_tiles: u32,
+    rects: impl Iterator<Item = (i32, i32, i32, i32)>,
+) -> bool {
     let max = BASE_SIZE * TILE;
     if px < 0 || py < 0 || px > max || py > max {
         return false;
@@ -152,7 +186,13 @@ pub fn starter_layout(content: &Content) -> BaseLayout {
     let mut add = |def: &str, x: i16, y: i16| {
         if content.building(def).is_some() {
             let id = l.next_id();
-            l.buildings.push(PlacedBuilding { id, def: def.to_string(), level: 1, x, y });
+            l.buildings.push(PlacedBuilding {
+                id,
+                def: def.to_string(),
+                level: 1,
+                x,
+                y,
+            });
         }
     };
     add(&core, 18, 18);
@@ -184,10 +224,19 @@ mod tests {
     fn overlap_detected() {
         let c = Content::builtin();
         let l = starter_layout(&c);
-        assert!(matches!(l.check_new(&c, "railgun", 18, 18), Err(PlacementError::Overlaps(_))));
-        assert!(matches!(l.check_new(&c, "railgun", 39, 39), Err(PlacementError::OutOfBounds)));
+        assert!(matches!(
+            l.check_new(&c, "railgun", 18, 18),
+            Err(PlacementError::Overlaps(_))
+        ));
+        assert!(matches!(
+            l.check_new(&c, "railgun", 39, 39),
+            Err(PlacementError::OutOfBounds)
+        ));
         assert!(l.check_new(&c, "railgun", 2, 2).is_ok());
-        assert!(matches!(l.check_new(&c, "missile_silo", 2, 2), Err(PlacementError::CoreLevelTooLow(_))));
+        assert!(matches!(
+            l.check_new(&c, "missile_silo", 2, 2),
+            Err(PlacementError::CoreLevelTooLow(_))
+        ));
     }
 
     #[test]

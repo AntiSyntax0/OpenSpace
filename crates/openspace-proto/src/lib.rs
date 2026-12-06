@@ -10,7 +10,9 @@
 use serde::{Deserialize, Serialize};
 
 pub use openspace_data::{Content, Resources};
-pub use openspace_sim::{ArmyEntry, BaseLayout, BattleOutcome, BattleSetup, DeployCmd, PlacedBuilding};
+pub use openspace_sim::{
+    ArmyEntry, BaseLayout, BattleOutcome, BattleSetup, DeployCmd, PlacedBuilding,
+};
 
 /// Bump whenever any message layout changes.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -38,7 +40,10 @@ pub struct ClientMsg {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum ServerMsg {
-    Response { id: u32, result: Result<Response, ApiError> },
+    Response {
+        id: u32,
+        result: Result<Response, ApiError>,
+    },
     Event(Event),
 }
 
@@ -85,57 +90,131 @@ pub enum ApiError {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Request {
     /// First message on a connection. No auth required.
-    Hello { protocol: u32, client: String },
+    Hello {
+        protocol: u32,
+        client: String,
+    },
     /// Fetch the server's full content (needed when its fingerprint differs
     /// from the client's built-in content). Remember to call `finalize()`.
     GetContent,
-    Register { username: String, password: String },
-    Login { username: String, password: String },
-    Resume { token: String },
+    Register {
+        username: String,
+        password: String,
+    },
+    Login {
+        username: String,
+        password: String,
+    },
+    Resume {
+        token: String,
+    },
     Logout,
 
     GetPlayer,
     /// Place a new building (starts construction to level 1).
-    Place { def: String, x: i16, y: i16 },
-    Upgrade { building: u32 },
-    Move { building: u32, x: i16, y: i16 },
-    Demolish { building: u32 },
-    Train { unit: String, count: u32 },
-    Research { unit: String },
+    Place {
+        def: String,
+        x: i16,
+        y: i16,
+    },
+    Upgrade {
+        building: u32,
+    },
+    Move {
+        building: u32,
+        x: i16,
+        y: i16,
+    },
+    Demolish {
+        building: u32,
+    },
+    Train {
+        unit: String,
+        count: u32,
+    },
+    Research {
+        unit: String,
+    },
     /// Spend Aether Shards to finish a queue item now.
-    SpeedUp { item: QueueId },
-    Cancel { item: QueueId },
+    SpeedUp {
+        item: QueueId,
+    },
+    Cancel {
+        item: QueueId,
+    },
     ClaimDaily,
 
     ListSectors,
-    GetSector { sector: SectorId },
-    Relocate { sector: SectorId },
-    Scout { base: BaseId },
-    StartAttack { base: BaseId },
-    FinishAttack { battle: BattleId, commands: Vec<DeployCmd>, end_tick: Option<u32>, client_hash: u64 },
+    GetSector {
+        sector: SectorId,
+    },
+    Relocate {
+        sector: SectorId,
+    },
+    Scout {
+        base: BaseId,
+    },
+    StartAttack {
+        base: BaseId,
+    },
+    FinishAttack {
+        battle: BattleId,
+        commands: Vec<DeployCmd>,
+        end_tick: Option<u32>,
+        client_hash: u64,
+    },
     ListBattles,
-    GetReplay { battle: BattleId },
+    GetReplay {
+        battle: BattleId,
+    },
 
     ListAlliances,
-    GetAlliance { alliance: AllianceId },
-    CreateAlliance { name: String, tag: String, description: String },
-    JoinAlliance { alliance: AllianceId },
+    GetAlliance {
+        alliance: AllianceId,
+    },
+    CreateAlliance {
+        name: String,
+        tag: String,
+        description: String,
+    },
+    JoinAlliance {
+        alliance: AllianceId,
+    },
     LeaveAlliance,
-    KickMember { player: PlayerId },
-    SetRank { player: PlayerId, rank: AllianceRank },
+    KickMember {
+        player: PlayerId,
+    },
+    SetRank {
+        player: PlayerId,
+        rank: AllianceRank,
+    },
     /// Station some of your units in an ally's Comms Array.
-    Reinforce { player: PlayerId, unit: String, count: u32 },
+    Reinforce {
+        player: PlayerId,
+        unit: String,
+        count: u32,
+    },
 
-    Chat { channel: ChatChannel, text: String },
-    ChatHistory { channel: ChatChannel },
-    Leaderboard { kind: LeaderboardKind },
+    Chat {
+        channel: ChatChannel,
+        text: String,
+    },
+    ChatHistory {
+        channel: ChatChannel,
+    },
+    Leaderboard {
+        kind: LeaderboardKind,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Response {
     Welcome(ServerInfo),
     Content(Box<Content>),
-    Authed { token: String, player: Box<PlayerView> },
+    Authed {
+        token: String,
+        player: Box<PlayerView>,
+    },
     Ok,
     Player(Box<PlayerView>),
     Sectors(Vec<SectorInfo>),
@@ -159,7 +238,9 @@ pub enum Event {
     /// Your base was attacked.
     Attacked(BattleSummary),
     /// A world event started or ended.
-    WorldEvent { text: String },
+    WorldEvent {
+        text: String,
+    },
     Notice(String),
 }
 
@@ -184,9 +265,18 @@ pub struct ServerInfo {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum QueueKind {
     /// Construct or upgrade a building to `level`.
-    Build { building: u32, level: u8 },
-    Train { unit: String, count: u32 },
-    Research { unit: String, level: u8 },
+    Build {
+        building: u32,
+        level: u8,
+    },
+    Train {
+        unit: String,
+        count: u32,
+    },
+    Research {
+        unit: String,
+        level: u8,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -244,7 +334,9 @@ pub enum BaseKind {
     /// NPC commander (bot player). Always labelled as NPC in the UI.
     NpcCommander,
     /// PvE outpost of the given tier.
-    Outpost { tier: u8 },
+    Outpost {
+        tier: u8,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -419,7 +511,11 @@ pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, CodecError> 
 /// Validation shared by client and server for player / alliance names.
 pub fn valid_name(s: &str, min: usize, max: usize) -> bool {
     let n = s.chars().count();
-    n >= min && n <= max && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ' ') && s.trim() == s
+    n >= min
+        && n <= max
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-' || c == ' ')
+        && s.trim() == s
 }
 
 #[cfg(test)]
@@ -428,7 +524,14 @@ mod tests {
 
     #[test]
     fn roundtrip_request() {
-        let m = ClientMsg { id: 7, req: Request::Place { def: "railgun".into(), x: 3, y: 4 } };
+        let m = ClientMsg {
+            id: 7,
+            req: Request::Place {
+                def: "railgun".into(),
+                x: 3,
+                y: 4,
+            },
+        };
         let b = encode(&m);
         assert_eq!(decode::<ClientMsg>(&b).unwrap(), m);
     }
@@ -436,9 +539,16 @@ mod tests {
     #[test]
     fn content_roundtrip() {
         let c = Content::builtin();
-        let msg = ServerMsg::Response { id: 1, result: Ok(Response::Content(Box::new(c.clone()))) };
+        let msg = ServerMsg::Response {
+            id: 1,
+            result: Ok(Response::Content(Box::new(c.clone()))),
+        };
         let b = encode(&msg);
-        let ServerMsg::Response { result: Ok(Response::Content(mut back)), .. } = decode::<ServerMsg>(&b).unwrap() else {
+        let ServerMsg::Response {
+            result: Ok(Response::Content(mut back)),
+            ..
+        } = decode::<ServerMsg>(&b).unwrap()
+        else {
             panic!()
         };
         back.finalize().unwrap();

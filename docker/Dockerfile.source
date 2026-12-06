@@ -1,0 +1,19 @@
+# Build the OpenSpace server from source:
+#   docker build -f docker/Dockerfile.source -t openspace-server .
+FROM rust:1-alpine AS build
+RUN apk add --no-cache musl-dev
+WORKDIR /src
+COPY . .
+RUN cargo build --profile dist -p openspace-server --features postgres
+
+FROM alpine:3.20
+RUN addgroup -S openspace && adduser -S -G openspace -h /data openspace \
+ && apk add --no-cache ca-certificates tini
+COPY --from=build /src/target/dist/openspace-server /usr/local/bin/openspace-server
+COPY content /usr/share/openspace/content
+USER openspace
+WORKDIR /data
+VOLUME ["/data"]
+EXPOSE 7878
+ENV OPENSPACE_CONFIG=/data/server.toml
+ENTRYPOINT ["/sbin/tini", "--", "/bin/sh", "-c", "test -f \"$OPENSPACE_CONFIG\" || openspace-server init-config \"$OPENSPACE_CONFIG\"; exec openspace-server --config \"$OPENSPACE_CONFIG\""]

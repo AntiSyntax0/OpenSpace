@@ -1,8 +1,36 @@
 [package]
 name = "openspace-server"
+description = "OpenSpace game server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["sqlite"]
+sqlite = ["sqlx/sqlite"]
+postgres = ["sqlx/postgres"]
+
 [dependencies]
+openspace-data.workspace = true
+openspace-sim.workspace = true
+openspace-proto.workspace = true
+openspace-npc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "any", "migrate", "macros"] }
+argon2 = "0.5"
+rand = "0.9"
+toml = "0.9"
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+
+[dev-dependencies]
+tokio-tungstenite = "0.28"
+tempfile = "3"

@@ -30,7 +30,11 @@ pub enum ResourceKind {
 }
 
 impl ResourceKind {
-    pub const ALL: [ResourceKind; 3] = [ResourceKind::Ferrite, ResourceKind::Helium3, ResourceKind::Plasma];
+    pub const ALL: [ResourceKind; 3] = [
+        ResourceKind::Ferrite,
+        ResourceKind::Helium3,
+        ResourceKind::Plasma,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             ResourceKind::Ferrite => "Ferrite",
@@ -51,10 +55,18 @@ pub struct Resources {
 }
 
 impl Resources {
-    pub const ZERO: Resources = Resources { ferrite: 0, helium3: 0, plasma: 0 };
+    pub const ZERO: Resources = Resources {
+        ferrite: 0,
+        helium3: 0,
+        plasma: 0,
+    };
 
     pub const fn new(ferrite: u64, helium3: u64, plasma: u64) -> Self {
-        Self { ferrite, helium3, plasma }
+        Self {
+            ferrite,
+            helium3,
+            plasma,
+        }
     }
     pub fn get(&self, k: ResourceKind) -> u64 {
         match k {
@@ -96,7 +108,11 @@ impl Resources {
         self.ferrite >= o.ferrite && self.helium3 >= o.helium3 && self.plasma >= o.plasma
     }
     pub fn min(&self, o: &Resources) -> Resources {
-        Resources::new(self.ferrite.min(o.ferrite), self.helium3.min(o.helium3), self.plasma.min(o.plasma))
+        Resources::new(
+            self.ferrite.min(o.ferrite),
+            self.helium3.min(o.helium3),
+            self.plasma.min(o.plasma),
+        )
     }
     /// Multiply by `num/den` (integer, rounds down).
     pub fn scale(&self, num: u64, den: u64) -> Resources {
@@ -104,10 +120,16 @@ impl Resources {
         Resources::new(f(self.ferrite), f(self.helium3), f(self.plasma))
     }
     pub fn mul(&self, n: u64) -> Resources {
-        Resources::new(self.ferrite.saturating_mul(n), self.helium3.saturating_mul(n), self.plasma.saturating_mul(n))
+        Resources::new(
+            self.ferrite.saturating_mul(n),
+            self.helium3.saturating_mul(n),
+            self.plasma.saturating_mul(n),
+        )
     }
     pub fn total(&self) -> u64 {
-        self.ferrite.saturating_add(self.helium3).saturating_add(self.plasma)
+        self.ferrite
+            .saturating_add(self.helium3)
+            .saturating_add(self.plasma)
     }
     pub fn is_zero(&self) -> bool {
         self.total() == 0
@@ -125,8 +147,9 @@ pub enum Domain {
 }
 
 /// Which domains a weapon can hit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Hits {
+    #[default]
     Ground,
     Air,
     Both,
@@ -134,7 +157,10 @@ pub enum Hits {
 
 impl Hits {
     pub fn can_hit(self, d: Domain) -> bool {
-        matches!((self, d), (Hits::Both, _) | (Hits::Ground, Domain::Ground) | (Hits::Air, Domain::Air))
+        matches!(
+            (self, d),
+            (Hits::Both, _) | (Hits::Ground, Domain::Ground) | (Hits::Air, Domain::Air)
+        )
     }
 }
 
@@ -170,12 +196,6 @@ fn default_hits() -> Hits {
 }
 fn default_pct() -> u32 {
     100
-}
-
-impl Default for Hits {
-    fn default() -> Self {
-        Hits::Ground
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -590,17 +610,30 @@ fn parse<T: for<'de> Deserialize<'de>>(file: &str, src: &str) -> Result<T, Conte
     ron::Options::default()
         .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
         .from_str(src)
-        .map_err(|e| ContentError::Parse { file: file.to_string(), err: e.to_string() })
+        .map_err(|e| ContentError::Parse {
+            file: file.to_string(),
+            err: e.to_string(),
+        })
 }
 
 impl Content {
     /// Built-in default content.
     pub fn builtin() -> Content {
-        Self::from_sources(BUILTIN_BUILDINGS, BUILTIN_UNITS, BUILTIN_OUTPOSTS, BUILTIN_BALANCE)
-            .expect("built-in content must be valid")
+        Self::from_sources(
+            BUILTIN_BUILDINGS,
+            BUILTIN_UNITS,
+            BUILTIN_OUTPOSTS,
+            BUILTIN_BALANCE,
+        )
+        .expect("built-in content must be valid")
     }
 
-    pub fn from_sources(buildings: &str, units: &str, outposts: &str, balance: &str) -> Result<Content, ContentError> {
+    pub fn from_sources(
+        buildings: &str,
+        units: &str,
+        outposts: &str,
+        balance: &str,
+    ) -> Result<Content, ContentError> {
         let mut c = Content {
             buildings: parse("buildings.ron", buildings)?,
             units: parse("units.ron", units)?,
@@ -617,7 +650,10 @@ impl Content {
         let read = |name: &str, fallback: &'static str| -> Result<String, ContentError> {
             let p = dir.join(name);
             if p.exists() {
-                std::fs::read_to_string(&p).map_err(|e| ContentError::Io { file: p.display().to_string(), err: e.to_string() })
+                std::fs::read_to_string(&p).map_err(|e| ContentError::Io {
+                    file: p.display().to_string(),
+                    err: e.to_string(),
+                })
             } else {
                 Ok(fallback.to_string())
             }
@@ -638,7 +674,10 @@ impl Content {
                 return Err(ContentError::Invalid(format!("duplicate id {}", b.id)));
             }
             if b.max_level == 0 || b.size == 0 || b.max_count.is_empty() {
-                return Err(ContentError::Invalid(format!("building {} needs max_level, size, max_count", b.id)));
+                return Err(ContentError::Invalid(format!(
+                    "building {} needs max_level, size, max_count",
+                    b.id
+                )));
             }
             b.expand();
         }
@@ -647,17 +686,31 @@ impl Content {
                 return Err(ContentError::Invalid(format!("duplicate id {}", u.id)));
             }
             if u.max_level == 0 || u.base.weapon.cooldown_ticks == 0 {
-                return Err(ContentError::Invalid(format!("unit {} needs max_level and cooldown", u.id)));
+                return Err(ContentError::Invalid(format!(
+                    "unit {} needs max_level and cooldown",
+                    u.id
+                )));
             }
             u.expand();
         }
-        if self.buildings.iter().filter(|b| b.kind == BuildingKind::Core).count() != 1 {
-            return Err(ContentError::Invalid("exactly one Core building required".into()));
+        if self
+            .buildings
+            .iter()
+            .filter(|b| b.kind == BuildingKind::Core)
+            .count()
+            != 1
+        {
+            return Err(ContentError::Invalid(
+                "exactly one Core building required".into(),
+            ));
         }
         for o in &self.outposts {
             for (id, _, _) in &o.buildings {
                 if self.building(id).is_none() {
-                    return Err(ContentError::Invalid(format!("outpost {} references unknown building {id}", o.name)));
+                    return Err(ContentError::Invalid(format!(
+                        "outpost {} references unknown building {id}",
+                        o.name
+                    )));
                 }
             }
         }
@@ -671,7 +724,10 @@ impl Content {
         self.units.iter().find(|u| u.id == id)
     }
     pub fn core(&self) -> &BuildingDef {
-        self.buildings.iter().find(|b| b.kind == BuildingKind::Core).expect("validated")
+        self.buildings
+            .iter()
+            .find(|b| b.kind == BuildingKind::Core)
+            .expect("validated")
     }
     pub fn core_max_level(&self) -> u8 {
         self.core().max_level
@@ -681,7 +737,8 @@ impl Content {
     }
     /// Stable hash of the content so clients can detect mismatched servers.
     pub fn fingerprint(&self) -> u64 {
-        let s = ron::to_string(&(&self.buildings, &self.units, &self.outposts, &self.balance)).unwrap_or_default();
+        let s = ron::to_string(&(&self.buildings, &self.units, &self.outposts, &self.balance))
+            .unwrap_or_default();
         fnv1a(s.as_bytes())
     }
 }
@@ -739,6 +796,9 @@ mod tests {
 
     #[test]
     fn fingerprint_stable() {
-        assert_eq!(Content::builtin().fingerprint(), Content::builtin().fingerprint());
+        assert_eq!(
+            Content::builtin().fingerprint(),
+            Content::builtin().fingerprint()
+        );
     }
 }

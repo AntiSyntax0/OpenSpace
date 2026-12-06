@@ -8,8 +8,10 @@
 
 use crate::ArmyEntry;
 use crate::layout::{BaseLayout, can_deploy_at};
-use crate::math::{Rng, dist, dist2, dist_to_rect, step_towards};
-use openspace_data::{BASE_SIZE, BuildingKind, Content, Domain, TICKS_PER_SEC, TILE, TargetPref, Weapon};
+use crate::math::{Rng, dist, dist_to_rect, dist2, step_towards};
+use openspace_data::{
+    BASE_SIZE, BuildingKind, Content, Domain, TICKS_PER_SEC, TILE, TargetPref, Weapon,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -34,7 +36,13 @@ pub struct BattleSetup {
 }
 
 impl BattleSetup {
-    pub fn new(content: &Content, seed: u64, defender_layout: BaseLayout, garrison: Vec<ArmyEntry>, attacker_army: Vec<ArmyEntry>) -> Self {
+    pub fn new(
+        content: &Content,
+        seed: u64,
+        defender_layout: BaseLayout,
+        garrison: Vec<ArmyEntry>,
+        attacker_army: Vec<ArmyEntry>,
+    ) -> Self {
         Self {
             seed,
             defender_layout,
@@ -65,12 +73,30 @@ pub enum Team {
 /// Visual / bookkeeping events produced by a tick.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SimEvent {
-    Deployed { unit: u32 },
-    DeployRejected { index: usize },
-    UnitShot { unit: u32, x: i32, y: i32, splash: u32 },
-    BuildingShot { building: u32, x: i32, y: i32, splash: u32 },
-    BuildingDestroyed { building: u32 },
-    UnitDied { unit: u32 },
+    Deployed {
+        unit: u32,
+    },
+    DeployRejected {
+        index: usize,
+    },
+    UnitShot {
+        unit: u32,
+        x: i32,
+        y: i32,
+        splash: u32,
+    },
+    BuildingShot {
+        building: u32,
+        x: i32,
+        y: i32,
+        splash: u32,
+    },
+    BuildingDestroyed {
+        building: u32,
+    },
+    UnitDied {
+        unit: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,7 +194,9 @@ impl<'c> Battle<'c> {
     pub fn new(content: &'c Content, setup: BattleSetup) -> Self {
         let mut buildings = Vec::new();
         for b in &setup.defender_layout.buildings {
-            let Some(def) = content.building(&b.def) else { continue };
+            let Some(def) = content.building(&b.def) else {
+                continue;
+            };
             if b.level == 0 {
                 continue; // under construction: not part of the battle
             }
@@ -207,7 +235,12 @@ impl<'c> Battle<'c> {
                 }
                 let st = def.stats(b.level);
                 let half = def.size as i32 * TILE / 2;
-                Some((b.x as i32 * TILE + half, b.y as i32 * TILE + half, st.shield_radius, st.shield_pct))
+                Some((
+                    b.x as i32 * TILE + half,
+                    b.y as i32 * TILE + half,
+                    st.shield_radius,
+                    st.shield_pct,
+                ))
             })
             .collect();
         for b in &mut buildings {
@@ -234,7 +267,10 @@ impl<'c> Battle<'c> {
                 *remaining.entry((e.unit.clone(), e.level)).or_insert(0) += e.count;
             }
         }
-        let total_counted = buildings.iter().filter(|b| b.kind.counts_for_destruction()).count() as u32;
+        let total_counted = buildings
+            .iter()
+            .filter(|b| b.kind.counts_for_destruction())
+            .count() as u32;
         let rng = Rng::new(setup.seed);
         let mut battle = Battle {
             content,
@@ -308,7 +344,11 @@ impl<'c> Battle<'c> {
 
     /// True if the attacker may currently deploy at this milli-tile point.
     pub fn can_deploy_at(&self, x: i32, y: i32) -> bool {
-        let rects = self.buildings.iter().filter(|b| !b.destroyed).map(|b| (b.x0, b.y0, b.x1, b.y1));
+        let rects = self
+            .buildings
+            .iter()
+            .filter(|b| !b.destroyed)
+            .map(|b| (b.x0, b.y0, b.x1, b.y1));
         can_deploy_at(x, y, self.setup.deploy_clearance, rects)
     }
 
@@ -356,8 +396,15 @@ impl<'c> Battle<'c> {
     }
 
     fn check_end(&mut self) {
-        let all_destroyed = self.buildings.iter().filter(|b| b.kind.counts_for_destruction()).all(|b| b.destroyed);
-        let attackers_alive = self.units.iter().any(|u| u.alive && u.team == Team::Attacker);
+        let all_destroyed = self
+            .buildings
+            .iter()
+            .filter(|b| b.kind.counts_for_destruction())
+            .all(|b| b.destroyed);
+        let attackers_alive = self
+            .units
+            .iter()
+            .any(|u| u.alive && u.team == Team::Attacker);
         let reserves = self.remaining.values().any(|&n| n > 0);
         if all_destroyed || self.tick >= self.setup.max_ticks || (!attackers_alive && !reserves) {
             self.finished = true;
@@ -392,7 +439,11 @@ impl<'c> Battle<'c> {
             }
             let d = dist2(u.x, u.y, o.x, o.y);
             let reach = AGGRO + u.weapon.range as i64;
-            let limit = if u.team == Team::Defender { 12 * TILE as i64 } else { reach };
+            let limit = if u.team == Team::Defender {
+                12 * TILE as i64
+            } else {
+                reach
+            };
             if d <= limit * limit && best.is_none_or(|(bd, _)| d < bd) {
                 best = Some((d, oi));
             }
@@ -502,7 +553,16 @@ impl<'c> Battle<'c> {
         let here = field[ty as usize * GRID + tx as usize];
         // Choose the neighbouring tile with the lowest field value.
         let mut best: Option<(u32, i32, i32)> = None;
-        for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)] {
+        for (dx, dy) in [
+            (0, -1),
+            (1, 0),
+            (0, 1),
+            (-1, 0),
+            (1, -1),
+            (1, 1),
+            (-1, 1),
+            (-1, -1),
+        ] {
             let nx = tx + dx;
             let ny = ty + dy;
             if !(0..BASE_SIZE).contains(&nx) || !(0..BASE_SIZE).contains(&ny) {
@@ -526,13 +586,12 @@ impl<'c> Battle<'c> {
         // Blocked by a wall? Attack it instead of moving.
         if let Some(wi) = self.occupancy[gy as usize * GRID + gx as usize] {
             let w = &self.buildings[wi];
-            if !w.destroyed && wi != bi {
-                if w.kind == BuildingKind::Wall {
-                    let (wx, wy) = w.center();
-                    if w.dist_from(ux, uy) <= (self.units[ui].weapon.range as i64).max(TILE as i64 / 2) {
-                        self.unit_fire(ui, wx, wy, Target::Building(wi), ev);
-                        return;
-                    }
+            if !w.destroyed && wi != bi && w.kind == BuildingKind::Wall {
+                let (wx, wy) = w.center();
+                if w.dist_from(ux, uy) <= (self.units[ui].weapon.range as i64).max(TILE as i64 / 2)
+                {
+                    self.unit_fire(ui, wx, wy, Target::Building(wi), ev);
+                    return;
                 }
             }
         }
@@ -548,12 +607,13 @@ impl<'c> Battle<'c> {
             // Never step into a standing wall tile.
             let tx = nx / TILE;
             let ty = ny / TILE;
-            if (0..BASE_SIZE).contains(&tx) && (0..BASE_SIZE).contains(&ty) {
-                if let Some(bi) = self.occupancy[ty as usize * GRID + tx as usize] {
-                    let b = &self.buildings[bi];
-                    if !b.destroyed && b.kind == BuildingKind::Wall {
-                        return;
-                    }
+            if (0..BASE_SIZE).contains(&tx)
+                && (0..BASE_SIZE).contains(&ty)
+                && let Some(bi) = self.occupancy[ty as usize * GRID + tx as usize]
+            {
+                let b = &self.buildings[bi];
+                if !b.destroyed && b.kind == BuildingKind::Wall {
+                    return;
                 }
             }
         }
@@ -568,7 +628,12 @@ impl<'c> Battle<'c> {
         let w = self.units[ui].weapon;
         let team = self.units[ui].team;
         self.units[ui].cooldown = w.cooldown_ticks;
-        ev.push(SimEvent::UnitShot { unit: self.units[ui].id, x, y, splash: w.splash });
+        ev.push(SimEvent::UnitShot {
+            unit: self.units[ui].id,
+            x,
+            y,
+            splash: w.splash,
+        });
         let radius = w.splash as i64;
         match target {
             Target::None => {}
@@ -584,7 +649,11 @@ impl<'c> Battle<'c> {
                 continue;
             }
             let o = &self.units[oi];
-            if o.alive && o.team != team && w.hits.can_hit(o.domain) && dist(o.x, o.y, x, y) <= radius {
+            if o.alive
+                && o.team != team
+                && w.hits.can_hit(o.domain)
+                && dist(o.x, o.y, x, y) <= radius
+            {
                 self.damage_unit(oi, w.damage, ev);
             }
         }
@@ -639,7 +708,10 @@ impl<'c> Battle<'c> {
         // Keep current target if still valid and in range.
         let valid = |s: &Self, oi: u32| -> bool {
             let o = &s.units[oi as usize];
-            o.alive && o.team == Team::Attacker && w.hits.can_hit(o.domain) && s.buildings[bi].dist_from(o.x, o.y) <= range
+            o.alive
+                && o.team == Team::Attacker
+                && w.hits.can_hit(o.domain)
+                && s.buildings[bi].dist_from(o.x, o.y) <= range
         };
         let mut target = self.buildings[bi].target.filter(|&oi| valid(self, oi));
         if target.is_none() {
@@ -662,13 +734,22 @@ impl<'c> Battle<'c> {
         }
         self.buildings[bi].cooldown = w.cooldown_ticks;
         let (tx, ty) = (self.units[oi as usize].x, self.units[oi as usize].y);
-        ev.push(SimEvent::BuildingShot { building: self.buildings[bi].id, x: tx, y: ty, splash: w.splash });
+        ev.push(SimEvent::BuildingShot {
+            building: self.buildings[bi].id,
+            x: tx,
+            y: ty,
+            splash: w.splash,
+        });
         if w.splash == 0 {
             self.damage_unit(oi as usize, w.damage, ev);
         } else {
             for uj in 0..self.units.len() {
                 let o = &self.units[uj];
-                if o.alive && o.team == Team::Attacker && w.hits.can_hit(o.domain) && dist(o.x, o.y, tx, ty) <= w.splash as i64 {
+                if o.alive
+                    && o.team == Team::Attacker
+                    && w.hits.can_hit(o.domain)
+                    && dist(o.x, o.y, tx, ty) <= w.splash as i64
+                {
                     self.damage_unit(uj, w.damage, ev);
                 }
             }
@@ -706,7 +787,16 @@ impl<'c> Battle<'c> {
             }
             let x = (i % GRID) as i32;
             let y = (i / GRID) as i32;
-            for (dx, dy, c) in [(0, -1, 10), (1, 0, 10), (0, 1, 10), (-1, 0, 10), (1, -1, 14), (1, 1, 14), (-1, 1, 14), (-1, -1, 14)] {
+            for (dx, dy, c) in [
+                (0, -1, 10),
+                (1, 0, 10),
+                (0, 1, 10),
+                (-1, 0, 10),
+                (1, -1, 14),
+                (1, 1, 14),
+                (-1, 1, 14),
+                (-1, -1, 14),
+            ] {
                 let nx = x + dx;
                 let ny = y + dy;
                 if !(0..BASE_SIZE).contains(&nx) || !(0..BASE_SIZE).contains(&ny) {
@@ -762,13 +852,20 @@ impl<'c> Battle<'c> {
         if self.total_counted == 0 {
             return 100;
         }
-        let d = self.buildings.iter().filter(|b| b.kind.counts_for_destruction() && b.destroyed).count() as u32;
+        let d = self
+            .buildings
+            .iter()
+            .filter(|b| b.kind.counts_for_destruction() && b.destroyed)
+            .count() as u32;
         (d * 100 / self.total_counted) as u8
     }
 
     pub fn outcome(&self) -> BattleOutcome {
         let pct = self.destruction_pct();
-        let core_destroyed = self.buildings.iter().any(|b| b.kind == BuildingKind::Core && b.destroyed);
+        let core_destroyed = self
+            .buildings
+            .iter()
+            .any(|b| b.kind == BuildingKind::Core && b.destroyed);
         let mut stars = 0;
         if pct >= 50 {
             stars += 1;
@@ -791,14 +888,23 @@ impl<'c> Battle<'c> {
         let to_vec = |m: &BTreeMap<(String, u8), u32>| {
             m.iter()
                 .filter(|(_, n)| **n > 0)
-                .map(|((unit, level), &count)| ArmyEntry { unit: unit.clone(), level: *level, count })
+                .map(|((unit, level), &count)| ArmyEntry {
+                    unit: unit.clone(),
+                    level: *level,
+                    count,
+                })
                 .collect::<Vec<_>>()
         };
         BattleOutcome {
             stars,
             destruction_pct: pct,
             core_destroyed,
-            destroyed_buildings: self.buildings.iter().filter(|b| b.destroyed).map(|b| b.id).collect(),
+            destroyed_buildings: self
+                .buildings
+                .iter()
+                .filter(|b| b.destroyed)
+                .map(|b| b.id)
+                .collect(),
             deployed: to_vec(&self.deployed),
             survivors: to_vec(&tally(Team::Attacker)),
             garrison_survivors: to_vec(&tally(Team::Defender)),
@@ -812,16 +918,21 @@ impl<'c> Battle<'c> {
 /// Run a whole battle from a command log. `end_tick` lets the attacker stop
 /// early (the client sends the tick at which they pressed "End battle").
 /// Commands must be sorted by tick; out-of-order commands are rejected.
-pub fn simulate(content: &Content, setup: BattleSetup, cmds: &[DeployCmd], end_tick: Option<u32>) -> BattleOutcome {
+pub fn simulate(
+    content: &Content,
+    setup: BattleSetup,
+    cmds: &[DeployCmd],
+    end_tick: Option<u32>,
+) -> BattleOutcome {
     let mut b = Battle::new(content, setup);
     let mut i = 0;
     let mut late = 0u32;
     while !b.is_finished() {
-        if let Some(e) = end_tick {
-            if b.tick >= e {
-                b.end();
-                break;
-            }
+        if let Some(e) = end_tick
+            && b.tick >= e
+        {
+            b.end();
+            break;
         }
         let start = i;
         while i < cmds.len() && cmds[i].tick <= b.tick {
@@ -830,7 +941,11 @@ pub fn simulate(content: &Content, setup: BattleSetup, cmds: &[DeployCmd], end_t
             }
             i += 1;
         }
-        let now: Vec<DeployCmd> = cmds[start..i].iter().filter(|c| c.tick == b.tick).cloned().collect();
+        let now: Vec<DeployCmd> = cmds[start..i]
+            .iter()
+            .filter(|c| c.tick == b.tick)
+            .cloned()
+            .collect();
         b.step(&now);
     }
     let mut out = b.outcome();
@@ -846,18 +961,38 @@ mod tests {
     fn army(c: &Content) -> Vec<ArmyEntry> {
         let _ = c;
         vec![
-            ArmyEntry { unit: "trooper".into(), level: 1, count: 30 },
-            ArmyEntry { unit: "wasp_gunship".into(), level: 1, count: 3 },
+            ArmyEntry {
+                unit: "trooper".into(),
+                level: 1,
+                count: 30,
+            },
+            ArmyEntry {
+                unit: "wasp_gunship".into(),
+                level: 1,
+                count: 3,
+            },
         ]
     }
 
     fn cmds() -> Vec<DeployCmd> {
         let mut v = Vec::new();
         for i in 0..30 {
-            v.push(DeployCmd { tick: i * 2, unit: "trooper".into(), level: 1, x: 2000 + (i as i32 % 5) * 300, y: 2000 });
+            v.push(DeployCmd {
+                tick: i * 2,
+                unit: "trooper".into(),
+                level: 1,
+                x: 2000 + (i as i32 % 5) * 300,
+                y: 2000,
+            });
         }
         for i in 0..3 {
-            v.push(DeployCmd { tick: 70 + i, unit: "wasp_gunship".into(), level: 1, x: 38_000, y: 38_000 });
+            v.push(DeployCmd {
+                tick: 70 + i,
+                unit: "wasp_gunship".into(),
+                level: 1,
+                x: 38_000,
+                y: 38_000,
+            });
         }
         v.sort_by_key(|c| c.tick);
         v
@@ -870,17 +1005,48 @@ mod tests {
         let a = simulate(&c, setup.clone(), &cmds(), None);
         let b = simulate(&c, setup, &cmds(), None);
         assert_eq!(a, b);
-        assert!(a.destruction_pct > 0, "army should destroy something: {a:?}");
+        assert!(
+            a.destruction_pct > 0,
+            "army should destroy something: {a:?}"
+        );
     }
 
     #[test]
     fn rejects_deploy_inside_base_and_overdraw() {
         let c = Content::builtin();
-        let setup = BattleSetup::new(&c, 1, starter_layout(&c), vec![], vec![ArmyEntry { unit: "trooper".into(), level: 1, count: 1 }]);
+        let setup = BattleSetup::new(
+            &c,
+            1,
+            starter_layout(&c),
+            vec![],
+            vec![ArmyEntry {
+                unit: "trooper".into(),
+                level: 1,
+                count: 1,
+            }],
+        );
         let cmds = vec![
-            DeployCmd { tick: 0, unit: "trooper".into(), level: 1, x: 19_500, y: 19_500 },
-            DeployCmd { tick: 1, unit: "trooper".into(), level: 1, x: 500, y: 500 },
-            DeployCmd { tick: 2, unit: "trooper".into(), level: 1, x: 600, y: 500 },
+            DeployCmd {
+                tick: 0,
+                unit: "trooper".into(),
+                level: 1,
+                x: 19_500,
+                y: 19_500,
+            },
+            DeployCmd {
+                tick: 1,
+                unit: "trooper".into(),
+                level: 1,
+                x: 500,
+                y: 500,
+            },
+            DeployCmd {
+                tick: 2,
+                unit: "trooper".into(),
+                level: 1,
+                x: 600,
+                y: 500,
+            },
         ];
         let o = simulate(&c, setup, &cmds, None);
         assert_eq!(o.rejected_commands, 2);
@@ -899,8 +1065,26 @@ mod tests {
     #[test]
     fn overwhelming_force_wins() {
         let c = Content::builtin();
-        let setup = BattleSetup::new(&c, 7, starter_layout(&c), vec![], vec![ArmyEntry { unit: "titan_walker".into(), level: 5, count: 6 }]);
-        let cmds: Vec<_> = (0..6).map(|i| DeployCmd { tick: i, unit: "titan_walker".into(), level: 5, x: 1000 + i as i32 * 500, y: 20_000 }).collect();
+        let setup = BattleSetup::new(
+            &c,
+            7,
+            starter_layout(&c),
+            vec![],
+            vec![ArmyEntry {
+                unit: "titan_walker".into(),
+                level: 5,
+                count: 6,
+            }],
+        );
+        let cmds: Vec<_> = (0..6)
+            .map(|i| DeployCmd {
+                tick: i,
+                unit: "titan_walker".into(),
+                level: 5,
+                x: 1000 + i as i32 * 500,
+                y: 20_000,
+            })
+            .collect();
         let o = simulate(&c, setup, &cmds, None);
         assert_eq!(o.stars, 3, "{o:?}");
         assert_eq!(o.destruction_pct, 100);
@@ -914,30 +1098,89 @@ mod tests {
         let mut id = layout.next_id();
         for x in 12..=28 {
             for y in [12, 28] {
-                layout.buildings.push(crate::PlacedBuilding { id, def: "barrier_wall".into(), level: 1, x, y });
+                layout.buildings.push(crate::PlacedBuilding {
+                    id,
+                    def: "barrier_wall".into(),
+                    level: 1,
+                    x,
+                    y,
+                });
                 id += 1;
             }
         }
         for y in 13..28 {
             for x in [12, 28] {
-                layout.buildings.push(crate::PlacedBuilding { id, def: "barrier_wall".into(), level: 1, x, y });
+                layout.buildings.push(crate::PlacedBuilding {
+                    id,
+                    def: "barrier_wall".into(),
+                    level: 1,
+                    x,
+                    y,
+                });
                 id += 1;
             }
         }
-        let setup = BattleSetup::new(&c, 3, layout, vec![], vec![ArmyEntry { unit: "breacher".into(), level: 3, count: 40 }]);
-        let cmds: Vec<_> = (0..40).map(|i| DeployCmd { tick: i, unit: "breacher".into(), level: 3, x: 2000, y: 20_000 + (i as i32 % 4) * 200 }).collect();
+        let setup = BattleSetup::new(
+            &c,
+            3,
+            layout,
+            vec![],
+            vec![ArmyEntry {
+                unit: "breacher".into(),
+                level: 3,
+                count: 40,
+            }],
+        );
+        let cmds: Vec<_> = (0..40)
+            .map(|i| DeployCmd {
+                tick: i,
+                unit: "breacher".into(),
+                level: 3,
+                x: 2000,
+                y: 20_000 + (i as i32 % 4) * 200,
+            })
+            .collect();
         let o = simulate(&c, setup, &cmds, None);
-        assert!(o.destruction_pct > 0, "breachers should get through walls: {o:?}");
+        assert!(
+            o.destruction_pct > 0,
+            "breachers should get through walls: {o:?}"
+        );
     }
 
     #[test]
     fn garrison_defends() {
         let c = Content::builtin();
-        let attack = vec![ArmyEntry { unit: "trooper".into(), level: 1, count: 10 }];
-        let cmds: Vec<_> = (0..10).map(|i| DeployCmd { tick: i, unit: "trooper".into(), level: 1, x: 2000, y: 2000 }).collect();
-        let without = simulate(&c, BattleSetup::new(&c, 9, starter_layout(&c), vec![], attack.clone()), &cmds, None);
-        let garrison = vec![ArmyEntry { unit: "titan_walker".into(), level: 3, count: 2 }];
-        let with = simulate(&c, BattleSetup::new(&c, 9, starter_layout(&c), garrison, attack), &cmds, None);
+        let attack = vec![ArmyEntry {
+            unit: "trooper".into(),
+            level: 1,
+            count: 10,
+        }];
+        let cmds: Vec<_> = (0..10)
+            .map(|i| DeployCmd {
+                tick: i,
+                unit: "trooper".into(),
+                level: 1,
+                x: 2000,
+                y: 2000,
+            })
+            .collect();
+        let without = simulate(
+            &c,
+            BattleSetup::new(&c, 9, starter_layout(&c), vec![], attack.clone()),
+            &cmds,
+            None,
+        );
+        let garrison = vec![ArmyEntry {
+            unit: "titan_walker".into(),
+            level: 3,
+            count: 2,
+        }];
+        let with = simulate(
+            &c,
+            BattleSetup::new(&c, 9, starter_layout(&c), garrison, attack),
+            &cmds,
+            None,
+        );
         assert!(with.destruction_pct <= without.destruction_pct);
     }
 
@@ -947,7 +1190,10 @@ mod tests {
         let c = Content::builtin();
         let setup = BattleSetup::new(&c, 1234, starter_layout(&c), vec![], army(&c));
         let o = simulate(&c, setup, &cmds(), None);
-        println!("golden hash = {:#x} ticks={} pct={}", o.state_hash, o.ticks, o.destruction_pct);
+        println!(
+            "golden hash = {:#x} ticks={} pct={}",
+            o.state_hash, o.ticks, o.destruction_pct
+        );
         if let Ok(expected) = std::env::var("OPENSPACE_GOLDEN_HASH") {
             assert_eq!(format!("{:#x}", o.state_hash), expected);
         }

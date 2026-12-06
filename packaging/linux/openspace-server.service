@@ -1,0 +1,22 @@
+[Unit]
+Description=OpenSpace game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=openspace
+Group=openspace
+WorkingDirectory=/var/lib/openspace
+ExecStartPre=/bin/sh -c 'test -f /var/lib/openspace/server.toml || /usr/bin/openspace-server init-config /var/lib/openspace/server.toml'
+ExecStart=/usr/bin/openspace-server --config /var/lib/openspace/server.toml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/openspace
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
